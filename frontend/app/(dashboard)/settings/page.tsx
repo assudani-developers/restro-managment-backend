@@ -14,6 +14,7 @@ import {
   type TaxRegime,
 } from "@restrocore/types";
 import { KioskCard } from "@/components/settings/kiosk-card";
+import { PaymentGatewayCard } from "@/components/settings/payment-gateway-card";
 import { PrinterDiagnosticsCard } from "@/components/settings/printer-diagnostics-card";
 import { SettingsTabs } from "@/components/settings/settings-tabs";
 import { Button } from "@/components/ui/button";
@@ -71,6 +72,8 @@ export default function SettingsPage() {
       {data && <OnlineOrdersCard key={data.branch.id} branchId={branchId} branch={data.branch} />}
 
       {data && <KioskCard key={`kiosk-${data.branch.id}`} branchId={branchId} branch={data.branch} />}
+
+      {data && branchId && <PaymentGatewayCard key={`pay-${branchId}`} branchId={branchId} />}
 
       <NotificationSettingsCard />
 

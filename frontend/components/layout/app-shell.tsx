@@ -1,6 +1,6 @@
 "use client";
 
-import type { SessionUser } from "@restrocore/types";
+import { DEFAULT_MODULES_BY_BUSINESS, type SessionUser } from "@restrocore/types";
 import { BedDouble, BookMarked, ConciergeBell, Menu, PanelLeftClose, PanelLeftOpen, Plus } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -84,7 +84,13 @@ function LiveClock() {
 export function AppShell({ user, children }: { user?: SessionUser; children: React.ReactNode }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
-  const canFrontDesk = user?.isSuperAdmin || hasPermission(user, "hotel.frontdesk");
+  const { branchId } = useBranch();
+  const { data: hotel } = useHotelSettings(branchId);
+  const modules: readonly string[] = hotel?.enabledModules?.length
+    ? hotel.enabledModules
+    : DEFAULT_MODULES_BY_BUSINESS[hotel?.businessType ?? "RESTAURANT"];
+  // Room shortcuts only make sense for properties that have rooms.
+  const canFrontDesk = modules.includes("rooms") && (user?.isSuperAdmin || hasPermission(user, "hotel.frontdesk"));
 
   useEffect(() => {
     try {

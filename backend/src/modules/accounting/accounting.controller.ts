@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  Header,
   Param,
   Post,
   Query,
@@ -22,6 +23,7 @@ import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
 import { BranchAccessService } from '../../common/services/branch-access.service';
 import { AccountingService } from './accounting.service';
+import { DayEndService } from './day-end.service';
 
 @ApiTags('accounting')
 @Controller('v1/accounting')
@@ -29,6 +31,7 @@ export class AccountingController {
   constructor(
     private readonly accounting: AccountingService,
     private readonly branchAccess: BranchAccessService,
+    private readonly dayEnd: DayEndService,
   ) {}
 
   private access(u: SessionUser, branchId: string) {
@@ -133,6 +136,43 @@ export class AccountingController {
   ) {
     await this.access(u, branchId);
     return this.accounting.gstReport(branchId, from, to);
+  }
+
+  @Auth('accounting.manage')
+  @Get('tally')
+  @Header('Content-Type', 'application/xml; charset=utf-8')
+  @Header('Content-Disposition', 'attachment; filename="tally-vouchers.xml"')
+  async tally(
+    @CurrentUser() u: SessionUser,
+    @Query('branchId') branchId: string,
+    @Query('from') from: string,
+    @Query('to') to: string,
+  ) {
+    await this.access(u, branchId);
+    return this.dayEnd.tally(branchId, from, to);
+  }
+
+  @Auth('accounting.manage')
+  @Get('night-audit')
+  async nightAudit(
+    @CurrentUser() u: SessionUser,
+    @Query('branchId') branchId: string,
+    @Query('date') date: string,
+  ) {
+    await this.access(u, branchId);
+    return this.dayEnd.preview(branchId, date);
+  }
+
+  @Auth('accounting.manage')
+  @AuditAction('night_audit.closed', 'NightAudit')
+  @Post('night-audit')
+  async closeNightAudit(
+    @CurrentUser() u: SessionUser,
+    @Query('branchId') branchId: string,
+    @Body() body: { date?: string; acceptWarnings?: boolean },
+  ) {
+    await this.access(u, branchId);
+    return this.dayEnd.close(branchId, u.id, body?.date ?? '', body?.acceptWarnings === true);
   }
 
   @Auth('accounting.manage')

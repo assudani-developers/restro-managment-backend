@@ -42,7 +42,7 @@ export function BrandTheme() {
   useEffect(() => {
     if (!data) return;
     applyBrand(document.documentElement, data.brandColor, data.accentColor);
-    document.title = `${data.hotelName} · Hotel ERP`;
+    document.title = `${data.hotelName} · RestroCore`;
   }, [data]);
   return null;
 }

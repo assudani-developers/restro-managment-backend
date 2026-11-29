@@ -111,9 +111,41 @@ export type AddOrderItemsDto = z.infer<typeof addOrderItemsSchema>;
 
 // Guest self-order from a table's QR code — no account, so a name is the
 // only way staff can tell whose order this is (shown on KDS/order lists).
+// Guest-facing (unauthenticated) cart line: bounded quantities, no staff-only
+// custom price / label.
+export const publicCartItemSchema = z.object({
+  menuItemId: z.string().min(1).max(64),
+  quantity: z.number().int().positive().max(50),
+  kitchenNote: z.string().trim().max(200).optional(),
+  modifierIds: z.array(z.string().max(64)).max(30).default([]),
+  portion: z.enum(["HALF", "FULL"]).optional(),
+});
+
+// Order placed from a branch's shared QR menu link.
+export const publicBranchOrderSchema = z
+  .object({
+    orderType: z.enum(["DINE_IN", "DELIVERY"]),
+    tableId: z.string().min(1).max(64).optional(),
+    guestName: z.string().trim().max(60).optional(),
+    customerName: z.string().trim().max(60).optional(),
+    customerPhone: z.string().trim().regex(/^\d{8,15}$/, "Enter a valid phone number").optional(),
+    deliveryAddress: z.string().trim().min(5).max(300).optional(),
+    pincode: z.string().trim().max(12).optional(),
+    items: z.array(publicCartItemSchema).min(1).max(50),
+  })
+  .refine((o) => o.orderType !== "DINE_IN" || !!o.tableId, {
+    message: "Please select your table",
+    path: ["tableId"],
+  })
+  .refine((o) => o.orderType !== "DELIVERY" || (!!o.customerPhone && !!o.deliveryAddress), {
+    message: "Phone number and delivery address are required",
+    path: ["deliveryAddress"],
+  });
+export type PublicBranchOrderDto = z.infer<typeof publicBranchOrderSchema>;
+
 export const publicOrderSchema = z.object({
   guestName: z.string().trim().min(1, "Please enter your name").max(60),
-  items: z.array(cartItemSchema).min(1),
+  items: z.array(publicCartItemSchema).min(1).max(50),
 });
 export type PublicOrderDto = z.infer<typeof publicOrderSchema>;
 

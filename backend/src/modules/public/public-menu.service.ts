@@ -1,8 +1,9 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import type { CartItemDto } from '@restrocore/types';
+import type { CartItemDto, PublicBranchOrderDto } from '@restrocore/types';
 import { NotificationsService } from '../../notifications/notifications.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { RealtimeGateway } from '../../realtime/realtime.gateway';
+import { payToken } from '../payments/payment-crypto';
 import { OrdersService } from '../orders/orders.service';
 
 @Injectable()
@@ -83,6 +84,15 @@ export class PublicMenuService {
       })),
     );
 
+    const soldOut = new Set(
+      (
+        await this.prisma.menuItem.findMany({
+          where: { branchId, isSoldOut: true },
+          select: { id: true },
+        })
+      ).map((m) => m.id),
+    );
+
     return {
       branchId: branch.id,
       branchName: branch.name,
@@ -96,83 +106,115 @@ export class PublicMenuService {
         qrThemeId: 'classic',
       },
       tables,
-      categories,
+      categories: categories.map((c) => ({
+        ...c,
+        items: c.items.map((i) => ({ ...i, isSoldOut: soldOut.has(i.id) })),
+      })),
     };
   }
 
-  async createBranchOrder(
-    branchId: string,
-    dto: {
-      orderType: 'DINE_IN' | 'DELIVERY';
-      tableId?: string;
-      guestName?: string;
-      customerName?: string;
-      customerPhone?: string;
-      deliveryAddress?: string;
-      pincode?: string;
-      items: CartItemDto[];
-    },
-  ) {
+  async createBranchOrder(branchId: string, dto: PublicBranchOrderDto) {
     const branch = await this.prisma.branch.findUnique({
       where: { id: branchId },
     });
     if (!branch) throw new NotFoundException('Branch not found');
 
-    const staff = await this.prisma.userBranch.findFirst({
-      where: { branchId },
-      orderBy: { userId: 'asc' },
-    });
-    const createdById = staff?.userId;
+    const items = dto.items;
+    await this.assertNotSoldOut(branchId, items);
+
+    let tableId: string | undefined;
+    let waiterId: string | null = null;
+    if (dto.orderType === 'DINE_IN') {
+      const table = await this.prisma.table.findFirst({
+        where: {
+          id: dto.tableId,
+          floor: { branchId },
+          status: { not: 'OUT_OF_SERVICE' },
+        },
+      });
+      if (!table) throw new BadRequestException('Please select a valid table');
+      tableId = table.id;
+      waiterId = table.assignedWaiterId;
+
+      // Same tab as an earlier round from this table.
+      const openOrder = await this.prisma.order.findFirst({
+        where: { branchId, tableId, status: 'OPEN' },
+      });
+      if (openOrder) {
+        const updated = await this.ordersService.addItems(
+          branchId,
+          openOrder.id,
+          items,
+          { enforceModifierLimits: true, websiteOnly: true },
+        );
+        return this.guestReceipt(updated);
+      }
+    }
+
+    const createdById =
+      waiterId ??
+      (
+        await this.prisma.userBranch.findFirst({
+          where: { branchId },
+          orderBy: { userId: 'asc' },
+        })
+      )?.userId;
     if (!createdById) {
       throw new NotFoundException('This branch has no staff to receive the order');
     }
 
-    const normalizedItems = dto.items.map((i) => ({
-      menuItemId: i.menuItemId,
-      quantity: i.quantity,
-      modifierIds: i.modifierIds ?? [],
-    }));
+    const order = await this.ordersService.createOrder(
+      branchId,
+      createdById,
+      dto.orderType === 'DINE_IN'
+        ? {
+            type: 'QR_ORDER',
+            tableId,
+            guestName: dto.guestName || 'Guest (QR)',
+            items,
+          }
+        : {
+            type: 'DELIVERY',
+            guestName: dto.customerName || 'Delivery Guest',
+            delivery: {
+              address: dto.deliveryAddress!,
+              pincode: dto.pincode ?? '',
+              phone: dto.customerPhone!,
+            },
+            items,
+          },
+      // This link can be opened from anywhere, so staff confirm each order
+      // unless the branch has auto-confirm switched on.
+      { channel: 'ONLINE', requireAcceptance: true },
+    );
+    return this.guestReceipt(order);
+  }
 
-    if (dto.orderType === 'DINE_IN') {
-      let tableId = dto.tableId;
-      if (!tableId) {
-        const firstTable = await this.prisma.table.findFirst({
-          where: { floor: { branchId } },
-        });
-        tableId = firstTable?.id;
-      }
+  /** Only what the guest needs — never staff ids or internal fields. */
+  private guestReceipt(order: {
+    id: string;
+    orderNumber: string;
+    type: string;
+    acceptance: string;
+    totalAmount: unknown;
+  }) {
+    return {
+      id: order.id,
+      payToken: payToken(order.id),
+      orderNumber: order.orderNumber,
+      type: order.type,
+      acceptance: order.acceptance,
+      totalAmount: String(order.totalAmount),
+    };
+  }
 
-      return this.ordersService.createOrder(
-        branchId,
-        createdById,
-        {
-          type: 'QR_ORDER',
-          tableId,
-          guestName: dto.guestName ?? 'Guest (QR)',
-          items: normalizedItems,
-        },
-        { channel: 'ONLINE', requireAcceptance: false },
-      );
-    } else {
-      const notes = [
-        dto.deliveryAddress ? `Address: ${dto.deliveryAddress}` : null,
-        dto.pincode ? `Pincode: ${dto.pincode}` : null,
-        dto.customerPhone ? `Phone: ${dto.customerPhone}` : null,
-      ]
-        .filter(Boolean)
-        .join(' | ');
-
-      return this.ordersService.createOrder(
-        branchId,
-        createdById,
-        {
-          type: 'DELIVERY',
-          guestName: dto.customerName ?? 'Delivery Guest',
-          notes: notes || undefined,
-          items: normalizedItems,
-        },
-        { channel: 'ONLINE', requireAcceptance: false },
-      );
+  private async assertNotSoldOut(branchId: string, items: CartItemDto[]) {
+    const soldOut = await this.prisma.menuItem.findMany({
+      where: { branchId, isSoldOut: true, id: { in: items.map((i) => i.menuItemId) } },
+      select: { name: true },
+    });
+    if (soldOut.length) {
+      throw new BadRequestException(`${soldOut.map((s) => s.name).join(', ')} is sold out right now`);
     }
   }
 
@@ -228,13 +270,7 @@ export class PublicMenuService {
   async createOrder(qrToken: string, items: CartItemDto[], guestName: string) {
     const table = await this.resolveTable(qrToken);
     const branchId = table.floor.branchId;
-    const soldOut = await this.prisma.menuItem.findMany({
-      where: { branchId, isSoldOut: true, id: { in: items.map((i) => i.menuItemId) } },
-      select: { name: true },
-    });
-    if (soldOut.length) {
-      throw new BadRequestException(`${soldOut.map((s) => s.name).join(', ')} is sold out right now`);
-    }
+    await this.assertNotSoldOut(branchId, items);
 
     // A guest who already ordered once this visit and scans again to add
     // more (e.g. drinks now, food later) should land on the same tab, not

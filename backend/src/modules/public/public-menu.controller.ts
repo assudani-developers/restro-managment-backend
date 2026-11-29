@@ -2,8 +2,10 @@ import { Body, Controller, Get, Param, Post, UsePipes } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import {
+  publicBranchOrderSchema,
   publicOrderSchema,
   publicRequestSchema,
+  type PublicBranchOrderDto,
 } from '@restrocore/types';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
 import { PublicMenuService } from './public-menu.service';
@@ -31,19 +33,12 @@ export class PublicMenuController {
   @Post('branch/:branchId/order')
   createBranchOrder(
     @Param('branchId') branchId: string,
-    @Body()
-    body: {
-      orderType: 'DINE_IN' | 'DELIVERY';
-      tableId?: string;
-      guestName?: string;
-      customerName?: string;
-      customerPhone?: string;
-      deliveryAddress?: string;
-      pincode?: string;
-      items: any[];
-    },
+    @Body(new ZodValidationPipe(publicBranchOrderSchema)) body: unknown,
   ) {
-    return this.publicMenuService.createBranchOrder(branchId, body);
+    return this.publicMenuService.createBranchOrder(
+      branchId,
+      body as PublicBranchOrderDto,
+    );
   }
 
   // Tighter than the app-wide default (300/min) — this is unauthenticated

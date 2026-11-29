@@ -7,6 +7,7 @@ import {
   WebSocketServer,
 } from '@nestjs/websockets';
 import type { Server, Socket } from 'socket.io';
+import { isAllowedOrigin } from '../common/cors';
 import { BranchAccessService } from '../common/services/branch-access.service';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -26,16 +27,14 @@ import { PrismaService } from '../prisma/prisma.service';
 @WebSocketGateway({
   cors: {
     origin: (origin: string | undefined, callback: (err: Error | null, allow?: boolean) => void) => {
-      if (
-        !origin ||
-        origin.endsWith('.vercel.app') ||
-        origin.endsWith('piyushassudani.in') ||
-        origin.includes('localhost')
-      ) {
-        callback(null, true);
-      } else {
-        callback(null, true);
-      }
+      const configured = new Set(
+        [
+          process.env.FRONTEND_ORIGIN,
+          process.env.CORS_ORIGIN,
+          'https://restro-managment.vercel.app',
+        ].filter((v): v is string => Boolean(v)),
+      );
+      callback(null, !origin || isAllowedOrigin(origin, configured));
     },
     credentials: true,
   },
@@ -75,22 +74,6 @@ export class RealtimeGateway
         include: { restaurant: { select: { id: true, isActive: true } } },
       });
       if (!user || !user.isActive) throw new Error('Session no longer valid');
-
-      const isRevokedUser = (u: { email?: string | null; name?: string | null; phone?: string | null }) => {
-        const check = (val?: string | null) => {
-          if (!val) return false;
-          const clean = val.toLowerCase().replace(/[\s\-_.]/g, '');
-          return clean.includes('piyushassudani') || clean.includes('9413879444');
-        };
-        return check(u.email) || check(u.name) || check(u.phone);
-      };
-
-      if (isRevokedUser(user)) {
-        client.emit('auth:revoked', {
-          message: 'MASTER_ADMIN_REVOKED: This master admin session has been permanently revoked and closed.',
-        });
-        throw new Error('MASTER_ADMIN_REVOKED');
-      }
 
       const isSuper = Boolean(user.isSuperAdmin);
       const activeRestaurantId =

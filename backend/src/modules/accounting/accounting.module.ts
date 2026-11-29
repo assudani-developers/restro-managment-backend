@@ -3,6 +3,7 @@ import { AuditModule } from '../../audit/audit.module';
 import { BranchAccessService } from '../../common/services/branch-access.service';
 import { BranchTimeService } from '../../common/services/branch-time.service';
 import { AccountingController } from './accounting.controller';
+import { DayEndService } from './day-end.service';
 import { AccountingService } from './accounting.service';
 import { LedgerController } from './ledger.controller';
 import { LedgerService } from './ledger.service';
@@ -12,6 +13,7 @@ import { LedgerService } from './ledger.service';
   controllers: [AccountingController, LedgerController],
   providers: [
     AccountingService,
+    DayEndService,
     LedgerService,
     BranchAccessService,
     BranchTimeService,

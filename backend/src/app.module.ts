@@ -1,9 +1,10 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { ScheduleModule } from '@nestjs/schedule';
-import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { ThrottlerModule } from '@nestjs/throttler';
 import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import { AppController } from './app.controller';
+import { AppThrottlerGuard } from './common/guards/app-throttler.guard';
 import { AppService } from './app.service';
 import { PrismaExceptionFilter } from './common/filters/prisma-exception.filter';
 import { AuthModule } from './auth/auth.module';
@@ -44,6 +45,7 @@ import { McpModule } from './mcp/mcp.module';
 import { SystemModule } from './system/system.module';
 import { VerifactuModule } from './modules/verifactu/verifactu.module';
 import { SuperAdminModule } from './modules/superadmin/superadmin.module';
+import { PaymentsModule } from './modules/payments/payments.module';
 import { HotelModule } from './modules/hotel/hotel.module';
 
 @Module({
@@ -57,6 +59,7 @@ import { HotelModule } from './modules/hotel/hotel.module';
     MenuModule,
     TablesModule,
     HotelModule,
+    PaymentsModule,
     AttendanceModule,
     DeliveryModule,
     HrModule,
@@ -94,7 +97,7 @@ import { HotelModule } from './modules/hotel/hotel.module';
   controllers: [AppController],
   providers: [
     AppService,
-    { provide: APP_GUARD, useClass: ThrottlerGuard },
+    { provide: APP_GUARD, useClass: AppThrottlerGuard },
     { provide: APP_FILTER, useClass: PrismaExceptionFilter },
   ],
 })

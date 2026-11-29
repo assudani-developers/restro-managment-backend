@@ -109,6 +109,8 @@ model Branch {
   documents         Document[]
   verifactuSettings VerifactuSettings?
   verifactuRecords  VerifactuRecord[]
+  paymentGateway    PaymentGateway?
+  nightAudits       NightAudit[]
 
   name      String
   address   String?
@@ -2689,4 +2691,29 @@ model GuestNotificationLog {
 
   @@index([branchId, createdAt])
   @@map("notification_logs")
+}
+
+// A branch's own Razorpay account for guest online payments. The secret is
+// stored encrypted and never returned by the API.
+model PaymentGateway {
+  branchId  String   @id
+  branch    Branch   @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  keyId     String
+  secretEnc String
+  updatedAt DateTime @updatedAt
+
+  @@map("payment_gateways")
+}
+
+model NightAudit {
+  id           String   @id @default(cuid())
+  branchId     String
+  branch       Branch   @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  businessDate DateTime @db.Date
+  snapshot     Json
+  closedById   String
+  closedAt     DateTime @default(now())
+
+  @@unique([branchId, businessDate])
+  @@map("night_audits")
 }

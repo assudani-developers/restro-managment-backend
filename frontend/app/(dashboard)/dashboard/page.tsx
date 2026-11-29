@@ -20,7 +20,10 @@ import {
 } from "recharts";
 import { Btn, Input, PageHeader, Panel, ROOM_STATUS, Segmented, Stat, addDays, inr, todayIso } from "@/components/hotel/ui";
 import { useBranch } from "@/hooks/use-branch";
-import { useBoard, useHotelAnalytics } from "@/hooks/use-hotel";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useBoard, useHotelAnalytics, useHotelSettings } from "@/hooks/use-hotel";
+import { DEFAULT_MODULES_BY_BUSINESS } from "@restrocore/types";
+import RestaurantSales from "../restaurant-sales/page";
 
 type Range = "today" | "yesterday" | "7d" | "30d" | "custom";
 const METHOD_LABEL: Record<string, string> = { UPI: "UPI / QR", CASH: "Cash", CARD: "Card", BANK_TRANSFER: "Bank transfer", PAYMENT_LINK: "Payment link", OTA: "OTA settlement", WALLET: "Wallet", GIFT_CARD: "Gift card", STORE_CREDIT: "Store credit" };
@@ -28,7 +31,19 @@ const PIE = ["var(--primary)", "var(--brand-accent)", "#3F6E9E", "#4F7A63", "#9A
 
 const axis = { fontSize: 11, fill: "#806E5A" };
 
-export default function CommandCenter() {
+// Restaurants, cafés and cloud kitchens have no rooms, so they get the sales
+// dashboard; hotels and resorts keep the occupancy view.
+export default function DashboardPage() {
+  const { branchId } = useBranch();
+  const { data: hotel, isLoading } = useHotelSettings(branchId);
+  if (isLoading) return <Skeleton className="h-96 rounded-2xl" />;
+  const modules: readonly string[] = hotel?.enabledModules?.length
+    ? hotel.enabledModules
+    : DEFAULT_MODULES_BY_BUSINESS[hotel?.businessType ?? "RESTAURANT"];
+  return modules.includes("rooms") ? <CommandCenter /> : <RestaurantSales />;
+}
+
+function CommandCenter() {
   const { branchId } = useBranch();
   const [range, setRange] = useState<Range>("7d");
   const [custom, setCustom] = useState({ from: addDays(todayIso(), -13), to: todayIso() });

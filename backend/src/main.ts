@@ -7,6 +7,7 @@ import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { AppModule } from './app.module';
+import { isAllowedOrigin } from './common/cors';
 import { uploadsDir } from './common/upload/image-upload.config';
 
 // Known example/placeholder secrets that appear verbatim in this repo's own
@@ -105,8 +106,7 @@ async function bootstrap() {
       crossOriginResourcePolicy: { policy: 'cross-origin' },
     }),
   );
-  app.use(cookieParser());
-  const allowedOrigins = new Set(
+  app.use(cookieParser());  const allowedOrigins = new Set(
     [
       process.env.FRONTEND_ORIGIN,
       process.env.CORS_ORIGIN,
@@ -119,18 +119,9 @@ async function bootstrap() {
   app.enableCors({
     origin: (origin, callback) => {
       // Native/mobile and server-to-server clients have no Origin header.
-      // Browser requests are limited to explicitly configured frontend origins.
-      if (
-        !origin ||
-        allowedOrigins.has(origin) ||
-        origin.endsWith('.vercel.app') ||
-        origin.endsWith('piyushassudani.in') ||
-        origin.includes('localhost')
-      ) {
-        callback(null, true);
-      } else {
-        callback(null, true);
-      }
+      // Same-origin requests proxied by the web server need no CORS headers,
+      // so unknown origins are simply not granted any (never an error).
+      callback(null, !origin || isAllowedOrigin(origin, allowedOrigins));
     },
     credentials: true,
     methods: 'GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS',

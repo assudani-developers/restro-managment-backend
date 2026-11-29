@@ -20,8 +20,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Hotel ERP — Rooms, Restaurant, Events & Billing",
-  description: "All-in-one smart hotel & resort management: front desk, folio billing, QR room service, events, pool and analytics",
+  title: "RestroCore — Restaurant & Hotel Management",
+  description: "Billing, QR ordering, kitchen display, inventory, rooms and accounting for restaurants, hotels and resorts",
   manifest: "/manifest.json",
   icons: {
     icon: [{ url: "/icons/favicon-32.png", sizes: "32x32", type: "image/png" }],

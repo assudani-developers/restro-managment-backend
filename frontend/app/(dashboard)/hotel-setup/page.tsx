@@ -28,8 +28,9 @@ import {
   type Venue,
 } from "@/hooks/use-hotel";
 import { api } from "@/lib/api";
+import { IcalLinks } from "@/components/hotel/ical-links";
 
-type Tab = "brand" | "rooms" | "meals" | "venues" | "property";
+type Tab = "brand" | "rooms" | "meals" | "venues" | "property" | "channels";
 
 const PALETTES = [
   { name: "Thar Terracotta", brand: "#8A3A1F", accent: "#D4A24C" },
@@ -57,6 +58,7 @@ export default function HotelSetupPage() {
               { value: "meals", label: "Meal plans" },
               { value: "venues", label: "Venues" },
               { value: "property", label: "Property & geo-fence" },
+              { value: "channels", label: "Booking sites" },
             ]}
           />
         }
@@ -67,6 +69,7 @@ export default function HotelSetupPage() {
         {tab === "meals" && <MealPlans />}
         {tab === "venues" && <Venues />}
         {tab === "property" && <Property />}
+        {tab === "channels" && <IcalLinks />}
       </motion.div>
     </div>
   );

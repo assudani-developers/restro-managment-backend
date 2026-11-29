@@ -11,8 +11,8 @@
 # an existing .env or destroys existing data.
 #
 # Pass --demo to also load seed data (a sample restaurant, menu, and a
-# owner@demo.local login) for trying the app out. Without it, sign up your
-# own restaurant at /signup — no demo data is created.
+# owner@demo.local login) for trying the app out. Without it, sign in as the
+# super-admin from .env and create your restaurant — no demo data is created.
 
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
@@ -72,7 +72,10 @@ JWT_SECRET=${jwt_secret}
 FRONTEND_ORIGIN=http://localhost:1995
 HOST_PORT=1995
 COOKIE_SECURE=false
+MASTER_ADMIN_EMAIL=admin@restro.local
+MASTER_ADMIN_PASSWORD=$(head -c48 /dev/urandom | base64 | tr -dc 'a-zA-Z0-9' | head -c20)
 EOF
+  chmod 600 .env
   echo ".env created with a generated POSTGRES_PASSWORD and JWT_SECRET."
 fi
 
@@ -118,5 +121,6 @@ if [ "$load_demo" = true ]; then
   echo "Sign in with the demo account: owner@demo.local / Password123!"
   echo "(demo account — change the password or remove it before real use)"
 else
-  echo "Create your restaurant account at http://localhost:${HOST_PORT}/signup"
+  echo "Sign in at http://localhost:${HOST_PORT}/login with MASTER_ADMIN_EMAIL and MASTER_ADMIN_PASSWORD from .env,"
+  echo "then create each restaurant from the Platform admin screen."
 fi

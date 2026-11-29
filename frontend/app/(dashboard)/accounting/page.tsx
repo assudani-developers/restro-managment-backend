@@ -1,5 +1,6 @@
 "use client";
 
+import { NightAuditTab, TallyTab } from "@/components/accounting/day-end-tabs";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -23,7 +24,7 @@ import { BalanceSheetTab, BankTab, BudgetsTab } from "@/components/accounting/fi
 
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 const errMsg = (e: unknown) => (e instanceof ApiError ? e.message : "Something went wrong");
-const TABS = ["expenses", "cash close", "profit & loss", "balance sheet", "budgets", "bank", "gst", "branches"] as const;
+const TABS = ["expenses", "cash close", "profit & loss", "balance sheet", "budgets", "bank", "gst", "branches", "night audit", "tally export"] as const;
 type Tab = (typeof TABS)[number];
 
 function monthRange() {
@@ -323,6 +324,8 @@ export default function AccountingPage() {
       {tab === "bank" && <BankTab branchId={branchId} />}
       {tab === "gst" && <GstTab branchId={branchId} />}
       {tab === "branches" && <BranchesTab />}
+      {tab === "night audit" && <NightAuditTab branchId={branchId} />}
+      {tab === "tally export" && <TallyTab branchId={branchId} />}
     </div>
   );
 }

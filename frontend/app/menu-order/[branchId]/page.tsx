@@ -1,23 +1,21 @@
 "use client";
 
-import { use, useEffect, useState } from "react";
+import { use, useCallback, useEffect, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import {
-  ArrowRight,
   CheckCircle2,
   Clock,
-  MapPin,
   Minus,
-  Phone,
   Plus,
   Search,
   ShoppingBag,
   Sparkles,
   Store,
   Truck,
-  User,
   UtensilsCrossed,
 } from "lucide-react";
+import { OnlinePayment } from "@/components/guest/online-payment";
+import { ModifierPickerDialog, type PickerItem } from "@/components/pos/modifier-picker-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -47,14 +45,27 @@ interface BranchMenuData {
       description: string | null;
       price: string;
       isVeg: boolean;
+      isSoldOut?: boolean;
       imageUrl: string | null;
-      modifierGroups: any[];
+      modifierGroups: PickerItem["modifierGroups"];
     }[];
   }[];
 }
 
+type MenuItem = BranchMenuData["categories"][number]["items"][number];
+
+interface PlacedOrder {
+  id: string;
+  payToken: string;
+  orderNumber: string;
+  type: string;
+  acceptance: string;
+}
+
 interface CartItem {
   menuItemId: string;
+  modifierIds: string[];
+  label: string;
   name: string;
   price: number;
   quantity: number;
@@ -63,10 +74,14 @@ interface CartItem {
 
 export default function CustomerQrMenuPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ branchId: string }>;
+  searchParams: Promise<{ tableId?: string }>;
 }) {
   const { branchId } = use(params);
+  // Set when the guest scanned a table-specific QR code.
+  const { tableId: scannedTableId } = use(searchParams);
 
   const [orderType, setOrderType] = useState<"DINE_IN" | "DELIVERY">("DINE_IN");
   const [selectedTableId, setSelectedTableId] = useState("");
@@ -78,7 +93,12 @@ export default function CustomerQrMenuPage({
   const [search, setSearch] = useState("");
   const [activeCategory, setActiveCategory] = useState<string>("ALL");
   const [cart, setCart] = useState<Record<string, CartItem>>({});
-  const [orderPlaced, setOrderPlaced] = useState<any | null>(null);
+  const [orderPlaced, setOrderPlaced] = useState<PlacedOrder | null>(null);
+  const [picker, setPicker] = useState<MenuItem | null>(null);
+
+  const syncAcceptance = useCallback((acceptance: string) => {
+    setOrderPlaced((o) => (o && o.acceptance !== acceptance ? { ...o, acceptance } : o));
+  }, []);
 
   const menuQuery = useQuery({
     queryKey: ["public", "branch-menu", branchId],
@@ -88,35 +108,51 @@ export default function CustomerQrMenuPage({
 
   const branch = menuQuery.data;
 
-  // Pre-select first table if dine in
+  // Preselect only the table whose QR was scanned; otherwise the guest must
+  // choose, so an order is never silently sent to the first table.
   useEffect(() => {
-    if (branch?.tables && branch.tables.length > 0 && !selectedTableId) {
-      setSelectedTableId(branch.tables[0].id);
+    if (branch?.tables.some((t) => t.id === scannedTableId)) {
+      setSelectedTableId(scannedTableId!);
     }
-  }, [branch, selectedTableId]);
+  }, [branch, scannedTableId]);
 
-  const updateQuantity = (
-    item: { id: string; name: string; price: string; isVeg: boolean },
-    delta: number,
-  ) => {
+  // Cart lines are keyed by item + chosen options.
+  const addLine = (item: MenuItem, modifierIds: string[], label: string) => {
+    const key = `${item.id}:${[...modifierIds].sort().join(",")}`;
+    const extra = item.modifierGroups
+      .flatMap((g) => g.modifierGroup.modifiers)
+      .filter((m) => modifierIds.includes(m.id))
+      .reduce((sum, m) => sum + Number(m.priceAdjustment), 0);
+    setCart((prev) => ({
+      ...prev,
+      [key]: {
+        menuItemId: item.id,
+        modifierIds,
+        label,
+        name: item.name,
+        price: Number(item.price) + extra,
+        quantity: Math.min(50, (prev[key]?.quantity ?? 0) + 1),
+        isVeg: item.isVeg,
+      },
+    }));
+  };
+
+  const addItem = (item: MenuItem) => {
+    if (item.modifierGroups.length > 0) setPicker(item);
+    else addLine(item, [], "");
+  };
+
+  // Removes one unit from the most recently added variant of this item.
+  const removeItem = (itemId: string) => {
     setCart((prev) => {
-      const current = prev[item.id];
-      const newQty = (current ? current.quantity : 0) + delta;
-      if (newQty <= 0) {
-        const next = { ...prev };
-        delete next[item.id];
-        return next;
-      }
-      return {
-        ...prev,
-        [item.id]: {
-          menuItemId: item.id,
-          name: item.name,
-          price: Number(item.price),
-          quantity: newQty,
-          isVeg: item.isVeg,
-        },
-      };
+      const key = Object.keys(prev)
+        .reverse()
+        .find((k) => prev[k].menuItemId === itemId);
+      if (!key) return prev;
+      const next = { ...prev };
+      if (next[key].quantity <= 1) delete next[key];
+      else next[key] = { ...next[key], quantity: next[key].quantity - 1 };
+      return next;
     });
   };
 
@@ -125,12 +161,14 @@ export default function CustomerQrMenuPage({
   const subtotal = cartList.reduce((acc, item) => acc + item.price * item.quantity, 0);
 
   const placeOrderMutation = useMutation({
-    mutationFn: (payload: any) =>
-      api.post(`/public/branch/${branchId}/order`, payload),
+    mutationFn: (payload: Record<string, unknown>) =>
+      api.post<PlacedOrder>(`/public/branch/${branchId}/order`, payload),
     onSuccess: (data) => {
       setOrderPlaced(data);
       setCart({});
     },
+    onError: (error) =>
+      toast.error(error instanceof ApiError ? error.message : "Could not place the order. Please try again."),
   });
 
   const handlePlaceOrder = () => {
@@ -138,14 +176,18 @@ export default function CustomerQrMenuPage({
 
     const items = cartList.map((c) => ({
       menuItemId: c.menuItemId,
-      quantity: Math.max(1, Math.floor(Number(c.quantity) || 1)),
-      modifierIds: [],
+      quantity: c.quantity,
+      modifierIds: c.modifierIds,
     }));
 
     if (orderType === "DINE_IN") {
+      if (!selectedTableId) {
+        toast.error("Please select your table first.");
+        return;
+      }
       placeOrderMutation.mutate({
         orderType: "DINE_IN",
-        tableId: selectedTableId || undefined,
+        tableId: selectedTableId,
         guestName: guestName.trim() || "Guest (QR)",
         items,
       });
@@ -164,7 +206,7 @@ export default function CustomerQrMenuPage({
         customerName: customerName.trim() || "Delivery Guest",
         customerPhone: cleanPhone,
         deliveryAddress: deliveryAddress.trim(),
-        pincode: pincode.trim(),
+        pincode: pincode.trim() || undefined,
         items,
       });
     }
@@ -207,7 +249,7 @@ export default function CustomerQrMenuPage({
             <CheckCircle2 className="h-8 w-8" />
           </div>
           <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-3 py-1 rounded-full uppercase tracking-wider">
-            Order Sent to Kitchen
+            {orderPlaced.acceptance === "PENDING" ? "Waiting for confirmation" : "Order Sent to Kitchen"}
           </span>
           <h1 className="text-2xl font-extrabold text-slate-900 mt-3">
             Thank you, your order is placed!
@@ -226,20 +268,32 @@ export default function CustomerQrMenuPage({
               </div>
               <div className="text-right">
                 <span className="text-xs text-slate-500 uppercase tracking-wider font-semibold">Status</span>
-                <p className="text-sm font-bold text-emerald-600">Active</p>
+                <p className="text-sm font-bold text-emerald-600">
+                  {orderPlaced.acceptance === "PENDING" ? "Pending" : "Active"}
+                </p>
               </div>
             </div>
 
             <div className="py-4 space-y-2">
               <div className="flex items-center gap-2 text-xs text-slate-600">
                 <Clock className="h-4 w-4 text-teal-600 shrink-0" />
-                <span>Kitchen order ticket (KOT) generated in real time</span>
+                <span>
+                  {orderPlaced.acceptance === "PENDING" ? "Our team will confirm your order shortly" : "The kitchen has your order"}
+                </span>
               </div>
               <div className="flex items-center gap-2 text-xs text-slate-600">
                 <Sparkles className="h-4 w-4 text-amber-500 shrink-0" />
-                <span>Live tracking active on staff terminals</span>
+                <span>Please keep your order number handy</span>
               </div>
             </div>
+          </div>
+          <div className="w-full">
+            <OnlinePayment
+              orderId={orderPlaced.id}
+              token={orderPlaced.payToken}
+              currency={branch.currency}
+              onAcceptance={syncAcceptance}
+            />
           </div>
         </div>
 
@@ -368,6 +422,9 @@ export default function CustomerQrMenuPage({
                   onChange={(e) => setSelectedTableId(e.target.value)}
                   className="mt-1 h-10 w-full rounded-xl border border-teal-200 bg-white px-2.5 text-xs font-bold text-slate-800 shadow-xs focus:ring-2 focus:ring-teal-500 outline-none"
                 >
+                  <option value="" disabled>
+                    Choose table
+                  </option>
                   {branch.tables.map((t) => (
                     <option key={t.id} value={t.id}>
                       {t.name}
@@ -489,7 +546,9 @@ export default function CustomerQrMenuPage({
                 </h2>
                 <div className="space-y-2.5">
                   {filteredItems.map((item) => {
-                    const currentQty = cart[item.id]?.quantity ?? 0;
+                    const currentQty = cartList
+                      .filter((c) => c.menuItemId === item.id)
+                      .reduce((sum, c) => sum + c.quantity, 0);
                     return (
                       <div
                         key={item.id}
@@ -519,18 +578,21 @@ export default function CustomerQrMenuPage({
                               </p>
                             )}
                             <p className="text-xs font-extrabold text-teal-700 mt-1 tabular-nums">
-                              {formatCurrency(item.price)}
+                              {formatCurrency(item.price, branch.currency)}
                             </p>
                           </div>
                         </div>
 
                         {/* Add / Stepper Button */}
                         <div className="shrink-0">
-                          {currentQty > 0 ? (
+                          {item.isSoldOut ? (
+                            <span className="text-xs font-bold text-rose-600">Sold out</span>
+                          ) : currentQty > 0 ? (
                             <div className="flex items-center gap-2 rounded-xl bg-teal-50 border border-teal-200 p-1">
                               <button
                                 type="button"
-                                onClick={() => updateQuantity(item, -1)}
+                                aria-label={`Remove one ${item.name}`}
+                                onClick={() => removeItem(item.id)}
                                 className="h-7 w-7 rounded-lg bg-white flex items-center justify-center text-teal-700 shadow-2xs hover:bg-teal-100"
                               >
                                 <Minus className="h-3.5 w-3.5" />
@@ -540,21 +602,23 @@ export default function CustomerQrMenuPage({
                               </span>
                               <button
                                 type="button"
-                                onClick={() => updateQuantity(item, 1)}
+                                aria-label={`Add one ${item.name}`}
+                                onClick={() => addItem(item)}
                                 className="h-7 w-7 rounded-lg bg-white flex items-center justify-center text-teal-700 shadow-2xs hover:bg-teal-100"
                               >
                                 <Plus className="h-3.5 w-3.5" />
                               </button>
                             </div>
                           ) : (
-                            <Button
+                            <button
                               type="button"
-                              size="sm"
-                              onClick={() => updateQuantity(item, 1)}
-                              className="h-8 rounded-xl bg-teal-50 border border-teal-200 text-teal-700 font-bold text-xs hover:bg-teal-600 hover:text-white"
+                              onClick={() => addItem(item)}
+                              aria-label={`Add ${item.name}`}
+                              className="h-9 rounded-xl border px-3.5 text-xs font-bold"
+                              style={{ borderColor: theme.primary, color: theme.primary, backgroundColor: "#fff" }}
                             >
                               Add +
-                            </Button>
+                            </button>
                           )}
                         </div>
                       </div>
@@ -566,6 +630,16 @@ export default function CustomerQrMenuPage({
           })}
         </div>
       </section>
+
+      <ModifierPickerDialog
+        item={picker}
+        open={picker !== null}
+        onOpenChange={(open) => !open && setPicker(null)}
+        onConfirm={(modifierIds, label) => {
+          if (picker) addLine(picker, modifierIds, label);
+          setPicker(null);
+        }}
+      />
 
       {/* Floating Sticky Cart Footer */}
       {totalItems > 0 && (
@@ -580,7 +654,7 @@ export default function CustomerQrMenuPage({
                   {totalItems} {totalItems === 1 ? "item" : "items"} selected
                 </p>
                 <p className="text-base font-extrabold tabular-nums">
-                  {formatCurrency(subtotal)}
+                  {formatCurrency(subtotal, branch.currency)}
                 </p>
               </div>
             </div>
