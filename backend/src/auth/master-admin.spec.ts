@@ -5,7 +5,8 @@ const fake = (existing: unknown, admins = 0) => {
   const user = {
     findFirst: jest.fn().mockResolvedValue(existing),
     update: jest.fn(),
-    create: jest.fn(),
+    updateMany: jest.fn(),
+    create: jest.fn().mockResolvedValue({ id: 'created-1' }),
     count: jest.fn().mockResolvedValue(admins),
   };
   const one = { findFirst: jest.fn().mockResolvedValue({ id: 'x' }), create: jest.fn() };
@@ -27,12 +28,12 @@ describe('ensureMasterAdmin', () => {
   });
 
   it('never overwrites an existing password on restart', async () => {
-    const { prisma, user } = fake({ id: 'u1' });
+    const { prisma, user } = fake({ id: 'u1', isSuperAdmin: true, isActive: true });
     expect(await ensureMasterAdmin(prisma, env, () => {})).toBe('unchanged');
     expect(user.update).not.toHaveBeenCalled();
   });
 
-  it('never adds a third super-admin', async () => {
+  it('never adds a third super-admin when only one env admin is set', async () => {
     const { prisma, user } = fake(null, 2);
     expect(await ensureMasterAdmin(prisma, env, () => {})).toBe('skipped');
     expect(user.create).not.toHaveBeenCalled();
@@ -42,5 +43,17 @@ describe('ensureMasterAdmin', () => {
     const { prisma, user } = fake(null);
     expect(await ensureMasterAdmin(prisma, env, () => {})).toBe('created');
     expect(user.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('creates both env admins and disables others when two are set', async () => {
+    const { prisma, user } = fake(null);
+    const both = {
+      ...env,
+      MASTER_ADMIN2_EMAIL: 'secondadmin',
+      MASTER_ADMIN2_PASSWORD: '9413879444',
+    };
+    expect(await ensureMasterAdmin(prisma, both, () => {})).toBe('created');
+    expect(user.create).toHaveBeenCalledTimes(2);
+    expect(user.updateMany).toHaveBeenCalledTimes(1);
   });
 });
