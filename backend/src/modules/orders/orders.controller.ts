@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   ForbiddenException,
@@ -32,6 +33,8 @@ import {
   type UpdateOrderDto,
   type UpdateOrderItemDto,
   type SessionUser,
+  einvoiceRequestSchema,
+  type EinvoiceRequestDto,
 } from '@restrocore/types';
 import { Auth } from '../../common/decorators/auth.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
@@ -61,6 +64,7 @@ import {
 import { OrdersService } from './orders.service';
 import { buildKotHtml } from './kot.html';
 import { buildReceiptHtml } from './receipt.html';
+import { buildEinvoice } from './einvoice';
 import { VerifactuService } from '../verifactu/verifactu.service';
 
 type ReceiptData = Awaited<ReturnType<OrdersService['getReceiptData']>>;
@@ -598,6 +602,7 @@ export class OrdersController {
     @Query('width') width?: string,
     @Query('drawer') drawer?: string,
     @Query() query: Record<string, string> = {},
+    @Query('output') output?: string,
   ) {
     await this.branchAccess.assertAccess(user.restaurantId, branchId, user.id);
     const adj = billPreviewSchema.parse(query);
@@ -641,6 +646,15 @@ export class OrdersController {
       // A bill handed over before payment never pops the till.
       openDrawer: drawer === 'true' && !overrides.isProvisional,
     });
+    // The till's own browser writes these bytes to a printer plugged into it
+    // (the only way to reach it when the server is somewhere else).
+    if (output === 'bytes') {
+      return {
+        ok: true,
+        data: job.buffer.toString('base64'),
+        unsupportedChars: job.unsupportedChars,
+      };
+    }
     return this.sendJob(job, order.branch);
   }
 
@@ -670,6 +684,52 @@ export class OrdersController {
     @Query('reprint') reprint?: string,
   ) {
     return this.printKot(user, branchId, id, reprint);
+  }
+
+  // GST e-invoice file for a business customer; the portal issues the IRN.
+  @Auth('bills.print')
+  @Post(':id/einvoice')
+  async einvoice(
+    @CurrentUser() user: SessionUser,
+    @Query('branchId') branchId: string,
+    @Param('id') id: string,
+    @Body(new ZodValidationPipe(einvoiceRequestSchema)) body: EinvoiceRequestDto,
+  ) {
+    await this.branchAccess.assertAccess(user.restaurantId, branchId, user.id);
+    const order = await this.ordersService.getReceiptData(branchId, id);
+    if (order.status !== 'PAID') {
+      throw new BadRequestException('Take payment before making the e-invoice');
+    }
+    const { branch } = order;
+    const gstin = branch.gstNumber || branch.taxId;
+    if (branch.taxRegime !== 'INDIA_GST' || !gstin) {
+      throw new BadRequestException('Add your GSTIN in Settings first');
+    }
+    try {
+      return buildEinvoice(
+        {
+          gstin,
+          legalName: branch.restaurant.legalName || branch.restaurant.name,
+          ...body.seller,
+        },
+        body.buyer,
+        {
+          number: order.orderNumber,
+          date: order.billedAt ?? order.createdAt,
+          subtotal: Number(order.subtotal),
+          discount: Number(order.discountAmount) + Number(order.loyaltyDiscountAmount),
+          otherCharges: Number(order.tipAmount) + Number(order.deliveryFee),
+          items: order.items.map((item) => ({
+            name: item.nameSnapshot,
+            quantity: item.quantity,
+            lineTotal: Number(item.lineTotal),
+            taxRate: Number(item.taxRateSnapshot),
+          })),
+        },
+      );
+    } catch (err) {
+      throw new BadRequestException(err instanceof Error ? err.message : 'Could not build the e-invoice');
+    }
   }
 
   private async deliver(target: BranchPrinterTarget, buffer: Buffer) {

@@ -216,6 +216,7 @@ model Branch {
   notifications      Notification[]
   integrationApiKeys IntegrationApiKey[]
   feedback Feedback[]
+  whatsappSettings WhatsappSettings?
 
   @@index([restaurantId])
   @@map("branches")
@@ -2736,4 +2737,16 @@ model Feedback {
 
   @@index([branchId, createdAt])
   @@map("feedback")
+}
+
+model WhatsappSettings {
+  branchId      String   @id
+  branch        Branch   @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  phoneNumberId String
+  tokenEnc      String
+  language      String   @default("en")
+  sendBills     Boolean  @default(false)
+  updatedAt     DateTime @updatedAt
+
+  @@map("whatsapp_settings")
 }

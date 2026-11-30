@@ -7,6 +7,7 @@ import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { AppModule } from './app.module';
+import { recordError } from './monitoring/error-log';
 import { isAllowedOrigin } from './common/cors';
 import { uploadsDir } from './common/upload/image-upload.config';
 
@@ -95,6 +96,10 @@ function resolveJwtSecret(): string {
 }
 
 async function bootstrap() {
+  // Records a crash on its way down; Node still exits as it normally would.
+  process.on('uncaughtExceptionMonitor', (err) =>
+    recordError({ source: 'server', message: err.message, where: 'crash', stack: err.stack }),
+  );
   process.env.JWT_SECRET = resolveJwtSecret();
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
 

@@ -6,6 +6,7 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common';
+import { WhatsappService } from '../messaging/whatsapp.service';
 import { deviceTag } from '../../sync/device-tag';
 import { Prisma } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
@@ -67,6 +68,7 @@ export class OrdersService {
     private readonly marketing: MarketingService,
     private readonly webhooks: WebhooksService,
     private readonly verifactu: VerifactuService,
+    private readonly whatsapp: WhatsappService,
   ) {}
 
   async listOpen(branchId: string, tableId?: string) {
@@ -1786,6 +1788,7 @@ export class OrdersService {
           id: order.tableId,
         });
       }
+      void this.whatsapp.sendBill(branchId, updated.id);
       void this.webhooks.emitForBranch(branchId, 'order.paid', {
         orderId: updated.id,
         orderNumber: updated.orderNumber,

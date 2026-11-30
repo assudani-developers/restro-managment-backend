@@ -1,5 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
+import { WhatsappService } from '../messaging/whatsapp.service';
+import { templateName, templateParams } from '../messaging/whatsapp';
 
 export const NOTIFICATION_TRIGGERS = [
   'BOOKING_CONFIRMED',
@@ -42,7 +44,10 @@ const DEFAULT_TEMPLATES: Record<NotificationTrigger, string> = {
 export class HotelNotifyService {
   private readonly logger = new Logger(HotelNotifyService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly whatsapp: WhatsappService,
+  ) {}
 
   async ensureTemplates(branchId: string) {
     const count = await this.prisma.guestNotificationTemplate.count({ where: { branchId } });
@@ -101,11 +106,10 @@ export class HotelNotifyService {
   }
 
   /**
-   * Renders the trigger's template and records it in the outbox. No messaging
-   * provider (WhatsApp Business API / SMS gateway) is wired up, so entries stay
-   * QUEUED; staff can send them by hand with one tap (wa.me link) from the
-   * booking screen, which marks them SENT. Never throws — a message must not
-   * block a booking.
+   * Renders the trigger's template and records it in the outbox. With WhatsApp
+   * set up for the branch it is sent automatically; otherwise it stays QUEUED
+   * and staff can send it by hand (wa.me link). Never throws — a message must
+   * not block a booking.
    */
   async dispatch(
     branchId: string,
@@ -123,7 +127,7 @@ export class HotelNotifyService {
         where: { branchId, trigger, isActive: true },
       });
       for (const t of templates) {
-        await this.prisma.guestNotificationLog.create({
+        const log = await this.prisma.guestNotificationLog.create({
           data: {
             branchId,
             bookingId: booking?.id,
@@ -135,6 +139,18 @@ export class HotelNotifyService {
             error: 'No messaging provider connected — send manually',
           },
         });
+        if (t.channel === 'WHATSAPP' && (await this.whatsapp.isConfigured(branchId))) {
+          // Sent in the background so a slow network never holds up the booking.
+          void this.whatsapp
+            .send(branchId, recipient, templateName(trigger), templateParams(t.body, vars))
+            .then((r) =>
+              this.prisma.guestNotificationLog.update({
+                where: { id: log.id },
+                data: { status: r.ok ? 'SENT' : 'FAILED', error: r.error ?? null },
+              }),
+            )
+            .catch((err) => this.logger.warn(`Could not record message status: ${String(err)}`));
+        }
       }
     } catch (err) {
       this.logger.warn(`Notification ${trigger} not recorded: ${String(err)}`);

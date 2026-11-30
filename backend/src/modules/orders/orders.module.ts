@@ -1,3 +1,4 @@
+import { WhatsappModule } from '../messaging/whatsapp.module';
 import { Module } from '@nestjs/common';
 import { AuditModule } from '../../audit/audit.module';
 import { BranchAccessService } from '../../common/services/branch-access.service';
@@ -13,6 +14,7 @@ import { ScheduledOrdersService } from './scheduled-orders.service';
 
 @Module({
   imports: [
+    WhatsappModule,
     GiftCardsModule,
     InventoryModule,
     AuditModule,

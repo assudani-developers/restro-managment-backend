@@ -69,6 +69,61 @@ export async function setAdmins(prisma: PrismaClient, logins: AdminLogin[]) {
   return { disabled: disable.length };
 }
 
+/**
+ * Run at every server start. When both admin logins are given in the
+ * environment (MASTER_ADMIN_* and MASTER_ADMIN2_*), makes sure exactly those
+ * two are the super-admins. An account that is already one keeps its password
+ * unless MASTER_ADMIN_RESET=true. Returns false when the pair is not given.
+ */
+export async function ensureBothAdmins(
+  prisma: PrismaClient,
+  env: Record<string, string | undefined>,
+  log: (message: string) => void,
+): Promise<boolean> {
+  const logins = ['MASTER_ADMIN', 'MASTER_ADMIN2'].map((prefix) => ({
+    username: env[`${prefix}_EMAIL`]?.trim() ?? '',
+    password: env[`${prefix}_PASSWORD`] ?? '',
+  }));
+  if (logins.some((l) => !l.username || !l.password)) return false;
+  if (logins.some((l) => l.password.length < MIN_PASSWORD_LENGTH)) {
+    log(`Admin passwords must be at least ${MIN_PASSWORD_LENGTH} characters; super-admins not changed.`);
+    return true;
+  }
+
+  const { accounts, disable } = await planAdmins(prisma, logins.map((l) => l.username));
+  const reset = env.MASTER_ADMIN_RESET === 'true';
+  // Anyone newly made super-admin gets the configured password, so an existing
+  // account that happens to share the name cannot keep its own.
+  const setPassword = accounts.map((a) => reset || !a?.isSuperAdmin);
+  const hashes = await Promise.all(
+    logins.map((l, i) => (setPassword[i] ? bcrypt.hash(l.password, 12) : null)),
+  );
+
+  await prisma.$transaction(async (tx) => {
+    if (disable.length) {
+      await tx.user.updateMany({
+        where: { id: { in: disable.map((u) => u.id) } },
+        data: { isSuperAdmin: false, isActive: false },
+      });
+    }
+    for (const [i, login] of logins.entries()) {
+      const hash = hashes[i];
+      const data = { isSuperAdmin: true, isActive: true, ...(hash ? { passwordHash: hash } : {}) };
+      const existing = accounts[i];
+      if (existing) {
+        await tx.user.update({ where: { id: existing.id }, data });
+      } else {
+        const home = await platformHome(tx);
+        await tx.user.create({
+          data: { ...data, ...home, passwordHash: hash!, name: login.username, email: login.username.toLowerCase() },
+        });
+      }
+    }
+  });
+  log(`Both super-admins are ready${disable.length ? `; disabled ${disable.length} other super-admin(s)` : ''}.`);
+  return true;
+}
+
 // ---- command line -------------------------------------------------------
 
 function ask(question: string, hidden = false): Promise<string> {

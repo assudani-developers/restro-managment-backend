@@ -18,11 +18,29 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 
 load_demo=false
+local_network=false
 for arg in "$@"; do
   case "$arg" in
     --demo) load_demo=true ;;
+    # Restaurant computer: let phones and tablets on the same Wi-Fi use it.
+    --local) local_network=true ;;
   esac
 done
+
+lan_ip=""
+if [ "$local_network" = true ]; then
+  if [ "$(uname)" = "Darwin" ]; then
+    lan_ip="$(ipconfig getifaddr en0 2>/dev/null || ipconfig getifaddr en1 2>/dev/null || true)"
+  else
+    lan_ip="$(hostname -I 2>/dev/null | awk '{print $1}' || true)"
+  fi
+  if [ -z "$lan_ip" ]; then
+    echo "Could not find this computer's network address. Connect to Wi-Fi/LAN and re-run." >&2
+    exit 1
+  fi
+fi
+# QR codes and message links must point at an address other devices can open.
+frontend_origin="http://${lan_ip:-localhost}:1995"
 
 # --- 1. Check prerequisites -------------------------------------------------
 # Docker Engine must be installed and the `docker compose` plugin available
@@ -69,7 +87,7 @@ if [ ! -f .env ]; then
   cat > .env <<EOF
 POSTGRES_PASSWORD=${pg_password}
 JWT_SECRET=${jwt_secret}
-FRONTEND_ORIGIN=http://localhost:1995
+FRONTEND_ORIGIN=${frontend_origin}
 HOST_PORT=1995
 COOKIE_SECURE=false
 MASTER_ADMIN_EMAIL=admin@restro.local
@@ -78,6 +96,11 @@ EOF
   chmod 600 .env
   echo ".env created with a generated POSTGRES_PASSWORD and JWT_SECRET."
 fi
+
+if [ -n "$lan_ip" ] && ! grep -q "^FRONTEND_ORIGIN=${frontend_origin}$" .env; then
+  echo "Note: set FRONTEND_ORIGIN=${frontend_origin} in .env so QR codes work on other devices, then re-run."
+fi
+mkdir -p backups
 
 # --- 3. Build the images and start the stack --------------------------------
 echo "Building Morihix HMS images and starting the stack (this can take a few minutes on first run)..."
@@ -117,6 +140,11 @@ fi
 echo ""
 echo "Morihix HMS is up and running."
 echo "Open http://localhost:${HOST_PORT}"
+if [ -n "$lan_ip" ]; then
+  echo "Other devices on the same network: http://${lan_ip}:${HOST_PORT}"
+  echo "Give this computer a fixed IP in your router so the address does not change."
+fi
+echo "Daily database backups are saved in the backups/ folder."
 if [ "$load_demo" = true ]; then
   echo "Sign in with the demo account: owner@demo.local / Password123!"
   echo "(demo account — change the password or remove it before real use)"

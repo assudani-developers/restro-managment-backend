@@ -24,7 +24,6 @@
     "prisma:migrate": "prisma migrate dev",
     "prisma:deploy": "prisma migrate deploy",
     "prisma:seed": "ts-node prisma/seed.ts",
-    "setup:master-admin": "ts-node scripts/setup-master-admin.ts",
     "set-admins": "ts-node src/auth/set-admins.ts"
   },
   "dependencies": {

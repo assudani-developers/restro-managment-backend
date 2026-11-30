@@ -2,7 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { ScheduleModule } from '@nestjs/schedule';
 import { ThrottlerModule } from '@nestjs/throttler';
-import { APP_FILTER, APP_GUARD } from '@nestjs/core';
+import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { AppController } from './app.controller';
 import { AppThrottlerGuard } from './common/guards/app-throttler.guard';
 import { AppService } from './app.service';
@@ -47,6 +47,9 @@ import { VerifactuModule } from './modules/verifactu/verifactu.module';
 import { SuperAdminModule } from './modules/superadmin/superadmin.module';
 import { PaymentsModule } from './modules/payments/payments.module';
 import { HotelModule } from './modules/hotel/hotel.module';
+import { WhatsappModule } from './modules/messaging/whatsapp.module';
+import { MonitoringController } from './monitoring/monitoring.controller';
+import { ErrorInterceptor } from './monitoring/error.interceptor';
 import { FeedbackModule } from './modules/feedback/feedback.module';
 
 @Module({
@@ -61,6 +64,7 @@ import { FeedbackModule } from './modules/feedback/feedback.module';
     TablesModule,
     HotelModule,
     FeedbackModule,
+    WhatsappModule,
     PaymentsModule,
     AttendanceModule,
     DeliveryModule,
@@ -96,8 +100,9 @@ import { FeedbackModule } from './modules/feedback/feedback.module';
     SystemModule,
     SuperAdminModule,
   ],
-  controllers: [AppController],
+  controllers: [MonitoringController, AppController],
   providers: [
+    { provide: APP_INTERCEPTOR, useClass: ErrorInterceptor },
     AppService,
     { provide: APP_GUARD, useClass: AppThrottlerGuard },
     { provide: APP_FILTER, useClass: PrismaExceptionFilter },

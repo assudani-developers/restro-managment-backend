@@ -9,6 +9,7 @@ build/
 .env.*.local
 !.env.example
 data/
+/backups/
 *.log
 .DS_Store
 coverage/
