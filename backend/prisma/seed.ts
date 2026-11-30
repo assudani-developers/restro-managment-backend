@@ -44,11 +44,11 @@ async function main() {
   const restaurant = await prisma.restaurant.upsert({
     where: { id: 'demo-restaurant' },
     update: {
-      name: 'RestroCore Express (Demo)',
+      name: 'Morihix HMS (Demo)',
     },
     create: {
       id: 'demo-restaurant',
-      name: 'RestroCore Express (Demo)',
+      name: 'Morihix HMS (Demo)',
       currency: 'INR',
     },
   });
@@ -56,13 +56,13 @@ async function main() {
   const branch = await prisma.branch.upsert({
     where: { id: 'demo-branch' },
     update: {
-      name: 'RestroCore Connaught Place',
+      name: 'Morihix Connaught Place',
       address: '12, Inner Circle, Connaught Place, New Delhi',
     },
     create: {
       id: 'demo-branch',
       restaurantId: restaurant.id,
-      name: 'RestroCore Connaught Place',
+      name: 'Morihix Connaught Place',
       address: '12, Inner Circle, Connaught Place, New Delhi',
     },
   });

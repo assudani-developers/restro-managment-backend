@@ -97,6 +97,19 @@ export class IntegrationsService {
   ) {
     await this.assertBranch(ctx, branchId);
 
+    // A platform retrying the same order gets the original back.
+    if (dto.platform && dto.platformOrderId) {
+      const existing = await this.prisma.order.findFirst({
+        where: {
+          branchId,
+          platform: dto.platform,
+          platformOrderId: dto.platformOrderId,
+        },
+        select: { id: true },
+      });
+      if (existing) return this.orders.getOrder(branchId, existing.id);
+    }
+
     // find-or-attach a lightweight Customer record so repeat integration
     // orders from the same phone number accumulate under one profile —
     // same idea as the in-app POS's walk-in customer capture, just keyed
@@ -134,6 +147,8 @@ export class IntegrationsService {
       createdById,
       {
         type: dto.type,
+        platform: dto.platform,
+        platformOrderId: dto.platformOrderId,
         customerId: customer.id,
         guestName: dto.customerName,
         notes: dto.notes,

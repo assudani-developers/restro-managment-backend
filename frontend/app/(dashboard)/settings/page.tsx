@@ -315,7 +315,7 @@ function GeneralSettingsForm({
                 </button>
               )}
               <p className="text-xs text-muted-foreground">
-                Shows in the app sidebar and login screen instead of the RestroCore mark.
+                Shows in the app sidebar and login screen instead of the Morihix HMS mark.
                 Square, at least 256×256px, PNG with a transparent background works best.
               </p>
             </div>
@@ -495,7 +495,7 @@ function GeneralSettingsForm({
           <div className="grid grid-cols-2 gap-4">
             <div className="flex flex-col gap-2">
               <Label htmlFor="b-tax-regime">Region / regime</Label>
-              <Select value={taxRegime} onValueChange={onRegimeChange}>
+              <Select value={taxRegime} onValueChange={onRegimeChange} items={TAX_REGIMES.map((r) => ({ value: r, label: TAX_REGIME_PRESETS[r].displayName }))}>
                 <SelectTrigger id="b-tax-regime">
                   <SelectValue />
                 </SelectTrigger>
@@ -510,7 +510,7 @@ function GeneralSettingsForm({
             </div>
             <div className="flex flex-col gap-2">
               <Label htmlFor="b-tax-mode">Menu prices are</Label>
-              <Select value={taxMode} onValueChange={(v) => setTaxMode(v as TaxMode)}>
+              <Select value={taxMode} onValueChange={(v) => setTaxMode(v as TaxMode)} items={{ INCLUSIVE: "Tax-inclusive", EXCLUSIVE: "Tax-exclusive (tax added at checkout)" }}>
                 <SelectTrigger id="b-tax-mode">
                   <SelectValue />
                 </SelectTrigger>

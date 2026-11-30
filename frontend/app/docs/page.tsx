@@ -4,25 +4,25 @@ import { DocPage, DocSection } from "@/components/marketing/doc-page";
 import { downloadHref } from "@/lib/downloads";
 
 export const metadata: Metadata = {
-  title: "Documentation — RestroCore",
-  description: "API & MCP, accessibility, and India compliance docs for a self-hosted RestroCore instance.",
+  title: "Documentation — Morihix HMS",
+  description: "API & MCP, accessibility, and India compliance docs for a self-hosted Morihix HMS instance.",
 };
 
 const docs = [
   {
     href: "/docs/api",
     title: "API & MCP",
-    description: "Connect an AI client via MCP, or use RestroCore as a backend for your own website.",
+    description: "Connect an AI client via MCP, or use Morihix HMS as a backend for your own website.",
   },
   {
     href: "/docs/accessibility",
     title: "Accessibility",
-    description: "How RestroCore is built to work with keyboards, screen readers, and reduced motion.",
+    description: "How Morihix HMS is built to work with keyboards, screen readers, and reduced motion.",
   },
   {
     href: "/docs/compliance-india",
     title: "India compliance",
-    description: "GST, receipts, and data-residency notes for running RestroCore in India.",
+    description: "GST, receipts, and data-residency notes for running Morihix HMS in India.",
   },
 ];
 

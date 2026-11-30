@@ -2,7 +2,14 @@ import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 
 // Online = guest ordered via website/QR; Offline = entered by staff.
-export function ChannelBadge({ channel }: { channel: "STAFF" | "ONLINE" }) {
+export function ChannelBadge({ channel, platform }: { channel: "STAFF" | "ONLINE"; platform?: string | null }) {
+  if (platform) {
+    return (
+      <Badge variant="secondary" className={cn("font-medium", platform === "SWIGGY" ? "bg-orange-100 text-orange-800" : "bg-rose-100 text-rose-800")}>
+        {platform === "SWIGGY" ? "Swiggy" : "Zomato"}
+      </Badge>
+    );
+  }
   const online = channel === "ONLINE";
   return (
     <Badge

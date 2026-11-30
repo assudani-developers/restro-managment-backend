@@ -20,7 +20,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "RestroCore — Restaurant & Hotel Management",
+  title: "Morihix HMS — Restaurant & Hotel Management",
   description: "Billing, QR ordering, kitchen display, inventory, rooms and accounting for restaurants, hotels and resorts",
   manifest: "/manifest.json",
   icons: {

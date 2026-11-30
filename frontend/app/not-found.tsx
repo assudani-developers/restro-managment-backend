@@ -15,7 +15,7 @@ export default function NotFound() {
           Page Not Found
         </h1>
         <p className="mt-2 text-xs leading-5 text-slate-600">
-          The requested URL does not match any route or terminal module on this RestroCore instance.
+          The requested URL does not match any route or terminal module on this Morihix HMS instance.
         </p>
 
         <div className="mt-6 flex flex-col gap-2.5 sm:flex-row">

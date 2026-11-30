@@ -4,11 +4,10 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { MoreHorizontal } from "lucide-react";
 import type { SessionUser } from "@restrocore/types";
-import { hasPermission } from "@/hooks/use-auth";
 import { cn } from "@/lib/utils";
 import { useI18n } from "@/lib/i18n/context";
 import { useNavBadges } from "@/hooks/use-nav-badges";
-import { NAV_ITEMS } from "./nav-items";
+import { useVisibleNav } from "./visible-nav";
 
 // The screens staff jump between all shift long, in priority order. Whatever
 // the signed-in role can't open is skipped, so a kitchen-only login still gets
@@ -28,9 +27,7 @@ export function MobileBottomNav({
   const { t } = useI18n();
   const badges = useNavBadges();
 
-  const allowed = NAV_ITEMS.filter(
-    (item) => !item.permission || hasPermission(user, item.permission),
-  );
+  const { items: allowed } = useVisibleNav(user);
   const primary = PRIMARY_HREFS.map((href) => allowed.find((i) => i.href === href))
     .filter((i): i is (typeof allowed)[number] => !!i)
     .slice(0, PRIMARY_COUNT);
@@ -61,7 +58,7 @@ export function MobileBottomNav({
             <span className={cn("flex h-8 w-9 items-center justify-center rounded-xl transition-colors", isActive && "bg-accent")}>
               <Icon className="h-5 w-5" strokeWidth={isActive ? 2.5 : 2} />
             </span>
-            <span className="max-w-full truncate px-1">{(item.label ?? t(item.labelKey)).split(" ")[0]}</span>
+            <span className="max-w-full truncate px-1">{item.href === "/room-service" ? "Service" : (item.label ?? t(item.labelKey)).split(" ")[0]}</span>
             {badges.nav[item.href] && !isActive ? (
               <span className="absolute top-2 left-1/2 ml-2 h-2.5 w-2.5 rounded-full bg-amber-500 shadow-[0_0_8px_2px_rgba(245,158,11,0.7)]" />
             ) : null}

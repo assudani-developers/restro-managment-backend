@@ -89,7 +89,14 @@ export const deliveryStatusUpdateSchema = z.object({
   status: deliveryStatusSchema,
 });
 
+export const DELIVERY_PLATFORMS = ["SWIGGY", "ZOMATO"] as const;
+export const platformFields = {
+  platform: z.enum(DELIVERY_PLATFORMS).optional(),
+  platformOrderId: z.string().trim().min(1).max(64).optional(),
+};
+
 export const createOrderSchema = z.object({
+  ...platformFields,
   type: orderTypeSchema.default("DINE_IN"),
   tableId: z.string().optional(),
   guestCount: z.number().int().positive().optional(),

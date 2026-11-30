@@ -1,8 +1,8 @@
 {
   "name": "@restrocore/backend",
   "version": "0.1.0",
-  "description": "RestroCore Restaurant Management & POS API",
-  "author": "RestroCore Team",
+  "description": "Morihix HMS Restaurant Management & POS API",
+  "author": "Morihix HMS",
   "private": true,
   "license": "AGPL-3.0-only",
   "scripts": {
@@ -24,7 +24,8 @@
     "prisma:migrate": "prisma migrate dev",
     "prisma:deploy": "prisma migrate deploy",
     "prisma:seed": "ts-node prisma/seed.ts",
-    "setup:master-admin": "ts-node scripts/setup-master-admin.ts"
+    "setup:master-admin": "ts-node scripts/setup-master-admin.ts",
+    "set-admins": "ts-node src/auth/set-admins.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1110.0",

@@ -3,6 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { deviceTag } from '../../sync/device-tag';
 import type {
   PurchaseRequestDto,
   PurchaseRequestStatus,
@@ -110,6 +111,6 @@ export class PurchaseRequestsService {
     const count = await this.prisma.purchaseRequest.count({
       where: { branchId },
     });
-    return `PR-${String(count + 1).padStart(4, '0')}`;
+    return `PR-${await deviceTag(this.prisma)}${String(count + 1).padStart(4, '0')}`;
   }
 }

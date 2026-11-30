@@ -3,6 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { deviceTag } from '../../sync/device-tag';
 import type { Prisma } from '@prisma/client';
 import type { GoodsReceiptDto } from '@restrocore/types';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -241,6 +242,6 @@ export class GoodsReceiptsService {
 
   private async nextGrnNumber(branchId: string): Promise<string> {
     const count = await this.prisma.goodsReceipt.count({ where: { branchId } });
-    return `GRN-${String(count + 1).padStart(4, '0')}`;
+    return `GRN-${await deviceTag(this.prisma)}${String(count + 1).padStart(4, '0')}`;
   }
 }

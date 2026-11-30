@@ -37,7 +37,7 @@ export function MarketingFooter() {
           <div>
             <Link href="/" className="flex items-center gap-2.5">
               <Logo size={28} />
-              <span className="text-sm font-semibold text-foreground">RestroCore</span>
+              <span className="text-sm font-semibold text-foreground">Morihix HMS</span>
             </Link>
             <p className="mt-3 max-w-xs text-sm text-muted-foreground">
               Offline-first restaurant management & billing system. Self-hosted on your own server.
@@ -67,23 +67,8 @@ export function MarketingFooter() {
 
         <div className="mt-12 flex flex-col items-center justify-between gap-4 border-t border-border/60 pt-6 sm:flex-row">
           <p className="text-xs text-muted-foreground">
-            &copy; {new Date().getFullYear()} RestroCore Systems. All rights reserved.
+            &copy; {new Date().getFullYear()} Morihix HMS. All rights reserved.
           </p>
-          <div className="text-center sm:text-right text-xs text-muted-foreground">
-            Designed &amp; Developed by{" "}
-            <a
-              href="https://piyushassudani.in"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="font-medium text-foreground hover:underline"
-            >
-              Piyush Assudani
-            </a>{" "}
-            (Founder of Assudani Developers) ·{" "}
-            <a href="tel:9413879444" className="hover:underline">
-              9413879444
-            </a>
-          </div>
         </div>
       </div>
     </footer>

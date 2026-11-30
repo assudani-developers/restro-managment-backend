@@ -487,9 +487,9 @@ export class SuperAdminService {
 
   // In-memory or persisted platform config
   private platformConfig = {
-    platformName: 'RestroCore SaaS Enterprise',
+    platformName: 'Morihix HMS',
     maintenanceMode: false,
-    announcement: 'RestroCore Cloud 2.0 is live. All POS, KDS & QR systems are operational.',
+    announcement: 'Morihix HMS is live. All POS, KDS & QR systems are operational.',
     supportEmail: 'support@restrocore.com',
     supportPhone: '+91 80000 12345',
     allowRegistration: true,

@@ -47,6 +47,7 @@ import { VerifactuModule } from './modules/verifactu/verifactu.module';
 import { SuperAdminModule } from './modules/superadmin/superadmin.module';
 import { PaymentsModule } from './modules/payments/payments.module';
 import { HotelModule } from './modules/hotel/hotel.module';
+import { FeedbackModule } from './modules/feedback/feedback.module';
 
 @Module({
   imports: [
@@ -59,6 +60,7 @@ import { HotelModule } from './modules/hotel/hotel.module';
     MenuModule,
     TablesModule,
     HotelModule,
+    FeedbackModule,
     PaymentsModule,
     AttendanceModule,
     DeliveryModule,

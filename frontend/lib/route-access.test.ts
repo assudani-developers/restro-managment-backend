@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DEFAULT_ROLE_PERMISSIONS } from "@restrocore/types";
-import { canOpen, firstAllowedHref, requiredPermissionFor } from "./route-access.ts";
+import { canOpen, firstAllowedHref, requiredModuleFor, requiredPermissionFor } from "./route-access.ts";
 
 const routes = [
   { href: "/dashboard", permission: "dashboard.sales.view" },
@@ -43,4 +43,10 @@ test("a manage permission implies its view permission", () => {
   assert.equal(canOpen("/menu", ["menu.manage"], routes), true);
   assert.equal(canOpen("/tables", ["tables.manage"], routes), true);
   assert.equal(canOpen("/menu", ["tables.manage"], routes), false);
+});
+
+test("module comes from the longest matching route", () => {
+  const withModules = [{ href: "/kds", module: "kds" }, { href: "/menu" }];
+  assert.equal(requiredModuleFor("/kds/x", withModules), "kds");
+  assert.equal(requiredModuleFor("/menu", withModules), undefined);
 });

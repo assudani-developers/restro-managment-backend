@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { deliveryInfoSchema } from "./orders";
+import { deliveryInfoSchema, platformFields } from "./orders";
 
 // Scopes an IntegrationApiKey (see schema.prisma) can hold — what an
 // external website's own backend is allowed to do once authenticated with
@@ -53,6 +53,7 @@ export const integrationOrderItemSchema = z.object({
 export const integrationOrderTypeSchema = z.enum(["TAKEAWAY", "DELIVERY"]);
 
 export const createIntegrationOrderSchema = z.object({
+  ...platformFields,
   type: integrationOrderTypeSchema.default("TAKEAWAY"),
   customerName: z.string().trim().min(1).max(80),
   customerPhone: z.string().trim().min(1).max(30),

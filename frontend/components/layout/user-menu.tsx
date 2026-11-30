@@ -15,7 +15,7 @@ import {
 import { useLogout } from "@/hooks/use-auth";
 
 function initials(name?: string) {
-  if (!name) return "RC";
+  if (!name) return "MH";
   return name
     .split(" ")
     .map((p) => p[0])

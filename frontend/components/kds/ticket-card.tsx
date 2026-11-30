@@ -193,11 +193,11 @@ export function TicketCard({ ticket, branchId }: { ticket: KotTicket; branchId: 
         ))}
       </div>
 
-      <div className="flex items-center gap-1.5 pt-2 border-t border-slate-100">
+      <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100">
         {nextStatus && (
           <Button
             className={cn(
-              "h-10 flex-1 text-xs font-bold rounded-xl transition-all shadow-2xs",
+              "h-10 min-w-28 flex-1 text-xs font-bold rounded-xl transition-all shadow-2xs",
               ticket.status === "NEW" && "bg-teal-600 hover:bg-teal-700 text-white",
               ticket.status === "ACCEPTED" && "bg-amber-600 hover:bg-amber-700 text-white",
               ticket.status === "PREPARING" && "bg-blue-600 hover:bg-blue-700 text-white",

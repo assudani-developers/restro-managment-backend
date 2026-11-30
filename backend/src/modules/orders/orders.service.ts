@@ -6,6 +6,7 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common';
+import { deviceTag } from '../../sync/device-tag';
 import { Prisma } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 import {
@@ -320,6 +321,19 @@ export class OrdersService {
       }
     }
 
+    const { platform, platformOrderId } = dto;
+    if (platform && platformOrderId) {
+      const duplicate = await this.prisma.order.findFirst({
+        where: { branchId, platform, platformOrderId },
+        select: { orderNumber: true },
+      });
+      if (duplicate) {
+        throw new ConflictException(
+          `This ${platform} order is already entered as #${duplicate.orderNumber}`,
+        );
+      }
+    }
+
     const orderNumber = await this.nextOrderNumber(branchId);
 
     const order = await this.prisma.$transaction(async (tx) => {
@@ -338,6 +352,8 @@ export class OrdersService {
           guestName: dto.guestName,
           notes: dto.notes,
           clientRequestId: options.clientRequestId,
+          platform,
+          platformOrderId,
           createdById: userId,
           subtotal: totals.subtotal,
           taxAmount: totals.taxAmount,
@@ -2121,7 +2137,8 @@ export class OrdersService {
   // day has been deleted (orders.delete), and that surfaced as a 409 on the
   // unique (branchId, orderNumber) index.
   private async nextOrderNumber(branchId: string): Promise<string> {
-    const datePart = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+    const day = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+    const datePart = `${day}${await deviceTag(this.prisma)}`;
     const latest = await this.prisma.order.findFirst({
       where: { branchId, orderNumber: { startsWith: `${datePart}-` } },
       orderBy: { orderNumber: 'desc' },

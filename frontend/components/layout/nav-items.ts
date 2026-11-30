@@ -3,6 +3,7 @@ import {
   BedDouble,
   BellRing,
   BookMarked,
+  MessageSquareHeart,
   CalendarClock,
   ChefHat,
   ClipboardList,
@@ -50,6 +51,8 @@ export const NAV_ITEMS: NavItem[] = [
   { labelKey: "nav.guestMessages", label: "Guest messages", href: "/guest-messages", icon: BellRing, permission: "hotel.frontdesk", group: "Front office" },
   { labelKey: "nav.customers", label: "Guests", href: "/customers", icon: UsersRound, permission: "customers.manage", group: "Front office" },
 
+  { labelKey: "nav.feedback", label: "Feedback", href: "/feedback", icon: MessageSquareHeart, permission: "customers.manage", group: "Front office" },
+
   { labelKey: "nav.restaurantSales", label: "Restaurant sales", href: "/restaurant-sales", icon: BarChart3, permission: "dashboard.sales.view", group: "Restaurant" },
   { labelKey: "nav.pos", label: "POS", href: "/pos", icon: ShoppingCart, permission: "orders.create", module: "pos", group: "Restaurant" },
   { labelKey: "nav.roomService", label: "Room service", href: "/room-service", icon: ConciergeBell, permission: "orders.create", module: "roomService", group: "Restaurant" },
@@ -57,8 +60,8 @@ export const NAV_ITEMS: NavItem[] = [
   { labelKey: "nav.tables", label: "Tables", href: "/tables", icon: LayoutGrid, permission: "tables.view", module: "tables", group: "Restaurant" },
   { labelKey: "nav.kds", label: "Kitchen display", href: "/kds", icon: ChefHat, permission: "kds.manage", module: "kds", group: "Restaurant" },
   { labelKey: "nav.menu", label: "Menu", href: "/menu", icon: UtensilsCrossed, permission: "menu.view", group: "Restaurant" },
-  { labelKey: "nav.qrStudio", label: "QR codes", href: "/qr-studio", icon: QrCode, permission: "menu.view", module: "qrMenu", group: "Restaurant" },
-  { labelKey: "nav.qrMenu", label: "Online menu", href: "/qr-menu", icon: QrCode, permission: "menu.view", module: "qrMenu", group: "Restaurant" },
+  { labelKey: "nav.qrStudio", label: "QR codes", href: "/qr-studio", icon: QrCode, permission: "menu.manage", module: "qrMenu", group: "Restaurant" },
+  { labelKey: "nav.qrMenu", label: "Online menu", href: "/qr-menu", icon: QrCode, permission: "menu.manage", module: "qrMenu", group: "Restaurant" },
   { labelKey: "nav.reservations", label: "Table bookings", href: "/reservations", icon: CalendarClock, permission: "reservations.manage", module: "reservations", group: "Restaurant" },
   { labelKey: "nav.delivery", label: "Delivery", href: "/delivery", icon: Truck, permission: "delivery.manage", module: "delivery", group: "Restaurant" },
 

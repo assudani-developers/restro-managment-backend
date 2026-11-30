@@ -31,7 +31,9 @@ export default function DashboardGroupLayout({ children }: { children: React.Rea
   const { data, isLoading, isError, error } = useCurrentUser();
   const permissions = data?.user.permissions;
   const isSuper = Boolean(data?.user.isSuperAdmin || data?.user.roleName === "SUPERADMIN");
-  const allowed = isSuper || !permissions || canOpen(pathname ?? "", permissions, NAV_ITEMS);
+  // The platform console is not a nav entry, so it needs its own check.
+  const platformOnly = pathname === "/superadmin" || pathname?.startsWith("/superadmin/");
+  const allowed = isSuper || !permissions || (!platformOnly && canOpen(pathname ?? "", permissions, NAV_ITEMS));
   const fallback = permissions ? firstAllowedHref(permissions, NAV_ITEMS) : undefined;
 
   const isSuspended =

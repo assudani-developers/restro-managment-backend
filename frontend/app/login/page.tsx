@@ -19,7 +19,7 @@ import {
   Sparkles,
   Zap,
 } from "lucide-react";
-import { Logo } from "@/components/layout/logo";
+import { Logo, LogoFull } from "@/components/layout/logo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
@@ -76,7 +76,7 @@ export default function LoginPage() {
         <div className="relative z-10 flex items-center gap-3">
           <Logo size={42} />
           <div>
-            <span className="text-xl font-semibold tracking-tight">RestroCore</span>
+            <span className="text-xl font-semibold tracking-tight">Morihix HMS</span>
             <span className="ml-2 rounded-full bg-white/80 px-2.5 py-0.5 text-xs font-semibold text-teal-800 ring-1 ring-teal-200/80">
               Restaurant operations
             </span>
@@ -137,7 +137,7 @@ export default function LoginPage() {
             <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
             Secure access for your restaurant team
           </span>
-          <span>RestroCore</span>
+          <span>Morihix HMS</span>
         </div>
       </div>
 
@@ -151,15 +151,7 @@ export default function LoginPage() {
         >
           {/* Mobile brand header */}
           <div className="mb-8 flex flex-col items-center gap-2.5 text-center lg:items-start lg:text-left">
-            <div className="flex items-center gap-3">
-              <Logo size={44} />
-              <div className="flex flex-col text-left">
-                <span className="text-2xl font-bold tracking-tight text-slate-900">
-                  Restro<span className="text-teal-700">Core</span>
-                </span>
-                <span className="text-xs font-medium text-slate-500">Restaurant Management Platform</span>
-              </div>
-            </div>
+            <LogoFull className="mx-auto w-60 lg:mx-0" />
             <h1 className="mt-4 text-2xl font-bold tracking-tight text-slate-900">
               Sign in to your account
             </h1>
@@ -251,7 +243,7 @@ export default function LoginPage() {
                         Master Admin Login Band Kar Diya Gaya Hai
                       </span>
                       <p className="mt-1 text-rose-800">
-                        Puraane credentials (<strong>piyushassudani / 9413879444</strong>) permanently revoke kar diye gaye hain.
+                        Puraane credentials permanently revoke kar diye gaye hain.
                         Kripya naye Master Admin credentials ke saath login karein.
                       </p>
                     </div>
@@ -296,34 +288,6 @@ export default function LoginPage() {
               </span>
             </div>
 
-            <div className="mt-2 border-t border-slate-200/60 pt-4 text-center text-xs text-slate-500">
-              <p>
-                Designed &amp; Developed by{" "}
-                <a
-                  href="https://piyushassudani.in"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="font-semibold text-teal-900 hover:underline"
-                >
-                  Piyush Assudani
-                </a>{" "}
-                (Founder of Assudani Developers)
-              </p>
-              <p className="mt-1 flex items-center justify-center gap-2 text-[11px] text-slate-500">
-                <a
-                  href="https://piyushassudani.in"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-teal-700 hover:underline font-medium"
-                >
-                  piyushassudani.in
-                </a>
-                <span>•</span>
-                <a href="tel:9413879444" className="hover:underline">
-                  9413879444
-                </a>
-              </p>
-            </div>
           </div>
         </motion.div>
       </div>

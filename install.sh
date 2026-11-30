@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One-click installer for RestroCore (restrocore).
+# One-click installer for Morihix HMS (restrocore).
 #
 # Run this from the repo root after cloning:
 #   ./install.sh
@@ -80,7 +80,7 @@ EOF
 fi
 
 # --- 3. Build the images and start the stack --------------------------------
-echo "Building RestroCore images and starting the stack (this can take a few minutes on first run)..."
+echo "Building Morihix HMS images and starting the stack (this can take a few minutes on first run)..."
 docker compose up -d --build
 
 # --- 4. Wait for the app to report healthy ----------------------------------
@@ -115,7 +115,7 @@ fi
 
 # --- 6. Done -----------------------------------------------------------------
 echo ""
-echo "RestroCore is up and running."
+echo "Morihix HMS is up and running."
 echo "Open http://localhost:${HOST_PORT}"
 if [ "$load_demo" = true ]; then
   echo "Sign in with the demo account: owner@demo.local / Password123!"

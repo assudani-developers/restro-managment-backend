@@ -141,8 +141,8 @@ async function bootstrap() {
     process.env.ENABLE_SWAGGER === 'true'
   ) {
     const config = new DocumentBuilder()
-      .setTitle('RestroCore API')
-      .setDescription('REST API for the RestroCore Restaurant POS & Management System')
+      .setTitle('Morihix HMS API')
+      .setDescription('REST API for the Morihix HMS Restaurant POS & Management System')
       .setVersion('1.0')
       .addCookieAuth('restrocore_session')
       .build();
@@ -153,7 +153,7 @@ async function bootstrap() {
   const port = process.env.PORT ?? 5006;
   await app.listen(port);
   console.log(
-    `RestroCore API listening on :${port} (docs at /api/docs)`,
+    `Morihix HMS API listening on :${port} (docs at /api/docs)`,
   );
 }
 void bootstrap();

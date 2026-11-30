@@ -6,7 +6,7 @@ import { Suspense, useEffect, useState } from "react";
 import { StatusNote, useNoteToast } from "@/components/ui/status-note";
 import { publishDisplay } from "@/lib/customer-display";
 import { BranchNotice } from "@/components/layout/branch-notice";
-import { CartPanel, type DeliveryDetails, type PosOrderType } from "@/components/pos/cart-panel";
+import { CartPanel, type DeliveryDetails, type PlatformDetails, type PosOrderType } from "@/components/pos/cart-panel";
 import { cartLineKey, portionText, type CartLine, type Portion } from "@/components/pos/cart-line";
 import { clearDraft, switchTableDraft, type Drafts } from "@/lib/pos-drafts";
 import { CheckoutPanel } from "@/components/pos/checkout-panel";
@@ -49,6 +49,7 @@ function PosPageInner() {
   const [orderType, setOrderType] = useState<PosOrderType>("DINE_IN");
   const [delivery, setDelivery] = useState<DeliveryDetails>({ address: "", pincode: "", phone: "" });
   const [scheduledFor, setScheduledFor] = useState("");
+  const [platform, setPlatform] = useState<PlatformDetails>({ platform: "", platformOrderId: "" });
   const [tableId, setTableIdRaw] = useState(preselectedTableId);
   // Unsent cart per table, so switching tables never moves or loses items.
   const [drafts, setDrafts] = useState<Drafts<CartLine>>({});
@@ -201,6 +202,9 @@ function PosPageInner() {
         type: orderType,
         tableId: orderType === "DINE_IN" ? tableId : undefined,
         ...(orderType === "DELIVERY" ? { delivery } : {}),
+        ...(orderType === "TAKEAWAY" && platform.platform
+          ? { platform: platform.platform, platformOrderId: platform.platformOrderId.trim() || undefined }
+          : {}),
         ...(orderType !== "DINE_IN" && scheduledFor
           ? { scheduledFor: new Date(scheduledFor).toISOString() }
           : {}),
@@ -209,6 +213,7 @@ function PosPageInner() {
       {
         onSuccess: (order) => {
           setDrafts((d) => clearDraft(d, sentTableId));
+          setPlatform({ platform: "", platformOrderId: "" });
           setActiveCustomer(null);
           setActiveOrder(order);
           setCartOpen(true);
@@ -237,6 +242,7 @@ function PosPageInner() {
     setActiveCustomer(null);
     setDelivery({ address: "", pincode: "", phone: "" });
     setScheduledFor("");
+    setPlatform({ platform: "", platformOrderId: "" });
   };
 
   const handleTablePick = (table: RestaurantTable) => setTableId(table.id);
@@ -272,6 +278,13 @@ function PosPageInner() {
 
       {showTablePicker ? (
         <Card className="flex-1 overflow-hidden p-5">
+          <div className="mb-3 flex flex-wrap gap-2" role="group" aria-label="Order without a table">
+            {(["TAKEAWAY", "DELIVERY"] as const).map((type) => (
+              <button key={type} type="button" onClick={() => setOrderType(type)} className="h-10 rounded-xl border border-border bg-card px-4 text-sm font-semibold hover:bg-muted">
+                {type === "TAKEAWAY" ? "Takeaway / Swiggy / Zomato" : "Delivery"}
+              </button>
+            ))}
+          </div>
           <PosTablePicker
             floors={floors ?? []}
             onSelect={handleTablePick}
@@ -313,6 +326,8 @@ function PosPageInner() {
             ) : (
               <CartPanel
                 lines={lines}
+                platform={platform}
+                onPlatformChange={setPlatform}
                 orderType={orderType}
                 onOrderTypeChange={setOrderType}
                 tables={tables}

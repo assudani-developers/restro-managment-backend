@@ -1,7 +1,9 @@
 import type { PrismaClient } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 
-const MIN_PASSWORD_LENGTH = 12;
+export const MIN_PASSWORD_LENGTH = 12;
+/** The platform has exactly this many super-admin logins. */
+export const MAX_SUPER_ADMINS = 2;
 
 /**
  * Creates the platform super-admin from environment variables. No credential
@@ -30,6 +32,14 @@ export async function ensureMasterAdmin(
   const existing = await prisma.user.findFirst({
     where: { email: { equals: email, mode: 'insensitive' } },
   });
+  // The environment variables must never add a third super-admin.
+  if (
+    !existing?.isSuperAdmin &&
+    (await prisma.user.count({ where: { isSuperAdmin: true, isActive: true } })) >= MAX_SUPER_ADMINS
+  ) {
+    if (!existing) log('Two super-admins already exist; MASTER_ADMIN_EMAIL ignored. Use set-admins to change them.');
+    return existing ? 'unchanged' : 'skipped';
+  }
   if (existing) {
     if (env.MASTER_ADMIN_RESET !== 'true') return 'unchanged';
     await prisma.user.update({
@@ -44,21 +54,12 @@ export async function ensureMasterAdmin(
     return 'reset';
   }
 
-  const restaurant =
-    (await prisma.restaurant.findFirst({ orderBy: { createdAt: 'asc' } })) ??
-    (await prisma.restaurant.create({
-      data: { id: 'restrocore-platform-admin', name: 'RestroCore Platform Root', currency: 'INR' },
-    }));
-  const role =
-    (await prisma.role.findFirst({ where: { restaurantId: restaurant.id, name: 'OWNER' } })) ??
-    (await prisma.role.create({
-      data: { restaurantId: restaurant.id, name: 'OWNER', label: 'Owner' },
-    }));
+  const { restaurantId, roleId } = await platformHome(prisma);
 
   await prisma.user.create({
     data: {
-      restaurantId: restaurant.id,
-      roleId: role.id,
+      restaurantId,
+      roleId,
       name: env.MASTER_ADMIN_NAME?.trim() || 'Master Admin',
       email,
       passwordHash: await bcrypt.hash(password, 12),
@@ -68,4 +69,19 @@ export async function ensureMasterAdmin(
   });
   log('Super-admin created.');
   return 'created';
+}
+
+/** Every user needs a restaurant and a role; super-admins use the first one. */
+export async function platformHome(prisma: Pick<PrismaClient, 'restaurant' | 'role'>) {
+  const restaurant =
+    (await prisma.restaurant.findFirst({ orderBy: { createdAt: 'asc' } })) ??
+    (await prisma.restaurant.create({
+      data: { id: 'restrocore-platform-admin', name: 'Morihix HMS Platform Root', currency: 'INR' },
+    }));
+  const role =
+    (await prisma.role.findFirst({ where: { restaurantId: restaurant.id, name: 'OWNER' } })) ??
+    (await prisma.role.create({
+      data: { restaurantId: restaurant.id, name: 'OWNER', label: 'Owner' },
+    }));
+  return { restaurantId: restaurant.id, roleId: role.id };
 }

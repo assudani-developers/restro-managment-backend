@@ -17,6 +17,7 @@ import { formatCurrency } from "@/lib/format";
 import { subtotalOf } from "@/lib/pricing-preview";
 
 export type PosOrderType = "DINE_IN" | "TAKEAWAY" | "DELIVERY";
+export type PlatformDetails = { platform: "" | "SWIGGY" | "ZOMATO"; platformOrderId: string };
 export interface DeliveryDetails {
   address: string;
   pincode: string;
@@ -26,6 +27,8 @@ export interface DeliveryDetails {
 export function CartPanel({
   lines,
   orderType,
+  platform,
+  onPlatformChange,
   onOrderTypeChange,
   tables,
   tableId,
@@ -48,6 +51,8 @@ export function CartPanel({
 }: {
   lines: CartLine[];
   orderType: PosOrderType;
+  platform: PlatformDetails;
+  onPlatformChange: (value: PlatformDetails) => void;
   onOrderTypeChange: (type: PosOrderType) => void;
   tables: RestaurantTable[];
   tableId: string;
@@ -136,6 +141,29 @@ export function CartPanel({
               className="rounded-xl border-slate-300 bg-white"
             />
           </div>
+        </div>
+      )}
+
+      {orderType === "TAKEAWAY" && (
+        <div className="grid grid-cols-2 gap-2">
+          <label className="flex flex-col gap-1 text-xs font-medium text-slate-600">
+            Order from
+            <select
+              value={platform.platform}
+              onChange={(e) => onPlatformChange({ ...platform, platform: e.target.value as PlatformDetails["platform"] })}
+              className="h-9 rounded-xl border border-slate-300 bg-white px-2 text-sm"
+            >
+              <option value="">Counter</option>
+              <option value="SWIGGY">Swiggy</option>
+              <option value="ZOMATO">Zomato</option>
+            </select>
+          </label>
+          {platform.platform && (
+            <label className="flex flex-col gap-1 text-xs font-medium text-slate-600">
+              Their order ID
+              <Input value={platform.platformOrderId} maxLength={64} onChange={(e) => onPlatformChange({ ...platform, platformOrderId: e.target.value })} className="rounded-xl border-slate-300 bg-white" />
+            </label>
+          )}
         </div>
       )}
 

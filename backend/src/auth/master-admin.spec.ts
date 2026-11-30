@@ -1,11 +1,12 @@
 import type { PrismaClient } from '@prisma/client';
 import { ensureMasterAdmin } from './master-admin';
 
-const fake = (existing: unknown) => {
+const fake = (existing: unknown, admins = 0) => {
   const user = {
     findFirst: jest.fn().mockResolvedValue(existing),
     update: jest.fn(),
     create: jest.fn(),
+    count: jest.fn().mockResolvedValue(admins),
   };
   const one = { findFirst: jest.fn().mockResolvedValue({ id: 'x' }), create: jest.fn() };
   return { prisma: { user, restaurant: one, role: one } as unknown as PrismaClient, user };
@@ -29,6 +30,12 @@ describe('ensureMasterAdmin', () => {
     const { prisma, user } = fake({ id: 'u1' });
     expect(await ensureMasterAdmin(prisma, env, () => {})).toBe('unchanged');
     expect(user.update).not.toHaveBeenCalled();
+  });
+
+  it('never adds a third super-admin', async () => {
+    const { prisma, user } = fake(null, 2);
+    expect(await ensureMasterAdmin(prisma, env, () => {})).toBe('skipped');
+    expect(user.create).not.toHaveBeenCalled();
   });
 
   it('creates the account once', async () => {

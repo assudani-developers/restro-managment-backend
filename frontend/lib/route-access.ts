@@ -21,6 +21,16 @@ export function requiredPermissionFor(pathname: string, routes: readonly GatedRo
   return best?.permission;
 }
 
+/** Business module needed to open `pathname`, from the longest matching nav entry. */
+export function requiredModuleFor<M extends string>(
+  pathname: string,
+  routes: readonly { href: string; module?: M }[],
+): M | undefined {
+  return routes
+    .filter((r) => pathname === r.href || pathname.startsWith(`${r.href}/`))
+    .sort((a, b) => b.href.length - a.href.length)[0]?.module;
+}
+
 export function canOpen(pathname: string, held: readonly string[], routes: readonly GatedRoute[]): boolean {
   const needed = requiredPermissionFor(pathname, routes);
   return !needed || permissionSatisfied(held, needed);

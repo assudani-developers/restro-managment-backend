@@ -1,11 +1,14 @@
 "use client";
 
-import { DEFAULT_MODULES_BY_BUSINESS, type SessionUser } from "@restrocore/types";
+import type { SessionUser } from "@restrocore/types";
 import { BedDouble, BookMarked, ConciergeBell, Menu, PanelLeftClose, PanelLeftOpen, Plus } from "lucide-react";
 import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { EntityDialogHost } from "@/components/layout/entity-dialog-host";
+import { BRAND } from "@/lib/brand";
+import { ConnectionStatus } from "./connection-status";
 import { NotificationBell } from "@/components/notifications/notification-bell";
 import { BrandTheme } from "@/components/hotel/brand-theme";
 import { useBranch } from "@/hooks/use-branch";
@@ -17,35 +20,17 @@ import { SuperAdminRestaurantSwitcher } from "./superadmin-restaurant-switcher";
 import { MobileBottomNav } from "./mobile-bottom-nav";
 import { SidebarNav } from "./sidebar-nav";
 import { UserMenu } from "./user-menu";
-import { CreditFooter } from "./credit-footer";
+import { FOCUSED_MAX_SCREENS, useVisibleNav } from "./visible-nav";
+import { NAV_ITEMS } from "./nav-items";
+import { useI18n } from "@/lib/i18n/context";
+import { requiredModuleFor } from "@/lib/route-access";
 
-/** Tenant brand mark: the hotel's logo, else a monogram in its brand colours. */
+/** Tenant brand mark: the hotel's own logo, else the product logo. */
 export function HotelMark({ size = 40, className }: { size?: number; className?: string }) {
   const { branchId } = useBranch();
   const { data } = useHotelSettings(branchId);
-  const name = data?.hotelName ?? "Hotel";
-  const initials = name
-    .split(/\s+/)
-    .filter((w) => !/^(the|and|of)$/i.test(w))
-    .map((w) => w[0])
-    .join("")
-    .slice(0, 2)
-    .toUpperCase();
-  if (data?.logoUrl) {
-    // eslint-disable-next-line @next/next/no-img-element
-    return <img src={data.logoUrl} alt={name} style={{ width: size, height: size }} className={cn("shrink-0 rounded-xl bg-white object-contain p-1", className)} />;
-  }
-  return (
-    <span
-      style={{ width: size, height: size, fontSize: size * 0.38 }}
-      className={cn(
-        "relative flex shrink-0 items-center justify-center overflow-hidden rounded-xl font-display font-semibold text-[#FFF8F0] shadow-lg ring-1 ring-white/15 [background-image:var(--gradient-primary)]",
-        className,
-      )}
-    >
-            {initials}
-    </span>
-  );
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src={data?.logoUrl || BRAND.logo} alt={data?.hotelName ?? BRAND.name} style={{ width: size, height: size }} className={cn("shrink-0 rounded-xl bg-white object-contain p-0.5", className)} />;
 }
 
 function HotelBrand({ compact }: { compact?: boolean }) {
@@ -56,7 +41,7 @@ function HotelBrand({ compact }: { compact?: boolean }) {
       <HotelMark size={compact ? 36 : 42} />
       {!compact && (
         <div className="min-w-0">
-          <p className="truncate font-display text-[15px] font-semibold leading-tight text-[#FFF8F0]">{data?.hotelName ?? "Your Hotel"}</p>
+          <p className="truncate font-display text-[15px] font-semibold leading-tight text-[#FFF8F0]">{data?.hotelName ?? BRAND.name}</p>
           <p className="truncate text-[11px] text-[#E9DCC8]/55">{data?.tagline ?? ""}</p>
         </div>
       )}
@@ -84,13 +69,23 @@ function LiveClock() {
 export function AppShell({ user, children }: { user?: SessionUser; children: React.ReactNode }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
-  const { branchId } = useBranch();
-  const { data: hotel } = useHotelSettings(branchId);
-  const modules: readonly string[] = hotel?.enabledModules?.length
-    ? hotel.enabledModules
-    : DEFAULT_MODULES_BY_BUSINESS[hotel?.businessType ?? "RESTAURANT"];
+  const { items, modules, isSuper, ready } = useVisibleNav(user);
+  const { t } = useI18n();
+  const pathname = usePathname() ?? "";
+  const router = useRouter();
+  const can = (permission: string) => isSuper || hasPermission(user, permission);
   // Room shortcuts only make sense for properties that have rooms.
-  const canFrontDesk = modules.includes("rooms") && (user?.isSuperAdmin || hasPermission(user, "hotel.frontdesk"));
+  const canFrontDesk = modules.includes("rooms") && can("hotel.frontdesk");
+  const canRoomService = modules.includes("roomService") && can("orders.create");
+  const focused = ready && !isSuper && items.length > 0 && items.length <= FOCUSED_MAX_SCREENS;
+
+  // A typed URL for a module this business has switched off goes to the first real screen.
+  const neededModule = requiredModuleFor(pathname, NAV_ITEMS);
+  const moduleOff = ready && !isSuper && !!neededModule && !modules.includes(neededModule);
+  const home = items[0]?.href;
+  useEffect(() => {
+    if (moduleOff && home) router.replace(home);
+  }, [moduleOff, home, router]);
 
   useEffect(() => {
     try {
@@ -130,7 +125,7 @@ export function AppShell({ user, children }: { user?: SessionUser; children: Rea
   return (
     <div className="flex h-dvh overflow-hidden bg-background text-foreground">
       <BrandTheme />
-      <aside
+      {!focused && <aside
         className={cn(
           "relative hidden h-full shrink-0 flex-col overflow-hidden bg-sidebar text-sidebar-foreground transition-[width] duration-300 ease-[cubic-bezier(.22,1,.36,1)] lg:flex print-hidden",
           collapsed ? "w-[76px]" : "w-[272px]",
@@ -150,7 +145,7 @@ export function AppShell({ user, children }: { user?: SessionUser; children: Rea
           </button>
         )}
         <div className="relative flex min-h-0 flex-1 flex-col">{sidebarBody(undefined, collapsed)}</div>
-      </aside>
+      </aside>}
 
       <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
         <SheetContent side="left" className="flex h-full w-[86vw] max-w-[300px] flex-col border-0 bg-sidebar p-0 text-sidebar-foreground">
@@ -165,12 +160,28 @@ export function AppShell({ user, children }: { user?: SessionUser; children: Rea
       <div className="flex h-full min-w-0 flex-1 flex-col overflow-hidden">
         <header className="sticky top-0 z-20 flex h-16 shrink-0 items-center justify-between gap-3 border-b border-border/70 bg-background/80 px-3 backdrop-blur-xl sm:px-6 print-hidden">
           <div className="flex min-w-0 items-center gap-2">
-            <button type="button" onClick={() => setMobileOpen(true)} aria-label="Open navigation" className="flex h-10 w-10 items-center justify-center rounded-xl text-muted-foreground hover:bg-muted lg:hidden">
-              <Menu className="h-5 w-5" />
-            </button>
-            <div className="flex min-w-0 items-center gap-2 lg:hidden">
+            {!focused && (
+              <button type="button" onClick={() => setMobileOpen(true)} aria-label="Open navigation" className="flex h-10 w-10 items-center justify-center rounded-xl text-muted-foreground hover:bg-muted lg:hidden">
+                <Menu className="h-5 w-5" />
+              </button>
+            )}
+            <div className={cn("flex min-w-0 items-center gap-2", !focused && "lg:hidden")}>
               <HotelMark size={32} />
             </div>
+            {focused && items.length > 1 && (
+              <nav aria-label="Main navigation" className="flex items-center gap-1">
+                {items.map((item) => (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    aria-current={pathname.startsWith(item.href) ? "page" : undefined}
+                    className={cn("inline-flex h-9 items-center gap-1.5 rounded-xl px-3 text-xs font-semibold", pathname.startsWith(item.href) ? "bg-accent text-accent-foreground" : "text-muted-foreground hover:bg-muted")}
+                  >
+                    <item.icon className="h-3.5 w-3.5" /> <span className="hidden sm:inline">{item.label ?? t(item.labelKey)}</span>
+                  </Link>
+                ))}
+              </nav>
+            )}
             {canFrontDesk && (
               <div className="hidden items-center gap-1.5 md:flex">
                 <Link href="/bookings?new=1" className="inline-flex h-9 items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold text-primary-foreground shadow-[0_8px_18px_-10px_color-mix(in_oklab,var(--primary)_70%,transparent)] [background-image:var(--gradient-primary)] hover:brightness-110">
@@ -179,9 +190,11 @@ export function AppShell({ user, children }: { user?: SessionUser; children: Rea
                 <Link href="/front-desk" className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-border bg-card px-3 text-xs font-semibold hover:bg-muted">
                   <BedDouble className="h-3.5 w-3.5 text-brand" /> Room board
                 </Link>
-                <Link href="/room-service" className="hidden h-9 items-center gap-1.5 rounded-xl border border-border bg-card px-3 text-xs font-semibold hover:bg-muted lg:inline-flex">
-                  <ConciergeBell className="h-3.5 w-3.5 text-brand" /> Room service
-                </Link>
+                {canRoomService && (
+                  <Link href="/room-service" className="hidden h-9 items-center gap-1.5 rounded-xl border border-border bg-card px-3 text-xs font-semibold hover:bg-muted lg:inline-flex">
+                    <ConciergeBell className="h-3.5 w-3.5 text-brand" /> Room service
+                  </Link>
+                )}
                 <Link href="/bookings" className="hidden h-9 items-center gap-1.5 rounded-xl border border-border bg-card px-3 text-xs font-semibold hover:bg-muted xl:inline-flex">
                   <BookMarked className="h-3.5 w-3.5 text-brand" /> Folios
                 </Link>
@@ -192,17 +205,17 @@ export function AppShell({ user, children }: { user?: SessionUser; children: Rea
             <div className="hidden 2xl:block">{user?.isSuperAdmin && <SuperAdminRestaurantSwitcher />}</div>
             <LiveClock />
             <span className="hidden h-6 w-px bg-border sm:block" />
+            <ConnectionStatus canSeeSync={can("settings.manage")} />
             <NotificationBell />
             <UserMenu user={user} />
           </div>
         </header>
         <main className="min-h-0 flex-1 overflow-y-auto p-3 pb-[calc(6rem+env(safe-area-inset-bottom))] min-[360px]:p-4 sm:p-6 lg:p-8 lg:pb-10">
-          {children}
-          <CreditFooter />
+          {moduleOff ? null : children}
         </main>
         <EntityDialogHost />
       </div>
-      <MobileBottomNav user={user} onMore={() => setMobileOpen(true)} />
+      {!focused && <MobileBottomNav user={user} onMore={() => setMobileOpen(true)} />}
     </div>
   );
 }

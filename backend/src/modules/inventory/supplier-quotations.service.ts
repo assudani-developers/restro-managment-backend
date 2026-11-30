@@ -3,6 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { deviceTag } from '../../sync/device-tag';
 import type {
   QuotationStatus,
   SupplierQuotationDto,
@@ -135,6 +136,6 @@ export class SupplierQuotationsService {
     const count = await this.prisma.supplierQuotation.count({
       where: { branchId },
     });
-    return `QT-${String(count + 1).padStart(4, '0')}`;
+    return `QT-${await deviceTag(this.prisma)}${String(count + 1).padStart(4, '0')}`;
   }
 }

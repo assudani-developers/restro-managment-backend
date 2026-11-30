@@ -26,7 +26,7 @@ export function toIcal(categoryId: string, ranges: Stay[], now = new Date()): st
   return [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//RestroCore//Availability//EN',
+    'PRODID:-//Morihix HMS//Availability//EN',
     ...ranges.flatMap((r) => [
       'BEGIN:VEVENT',
       `UID:${categoryId}-${day(r.checkIn)}@restrocore`,

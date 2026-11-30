@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { deviceTag } from '../../sync/device-tag';
 import type { z } from 'zod';
 import { round2 } from '../../common/money';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -96,7 +97,7 @@ export class HotelResortService {
     const b = await this.hotel.branchContext(branchId);
     const created = await this.prisma.$transaction(async (tx) => {
       const initials = b.restaurant.name.split(/\s+/).filter((w) => !/^(the|and|of)$/i.test(w)).map((w) => w[0]?.toUpperCase() ?? '').join('').slice(0, 3) || 'HTL';
-      const like = `${initials}-EV-${new Date().getFullYear()}-`;
+      const like = `${initials}-EV-${new Date().getFullYear()}-${await deviceTag(this.prisma)}`;
       const count = await tx.eventBooking.count({ where: { branchId, code: { startsWith: like } } });
       return tx.eventBooking.create({
         data: {

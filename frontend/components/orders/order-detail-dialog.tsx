@@ -69,7 +69,7 @@ export function OrderDetailDialog({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             {order ? `Order #${order.orderNumber}` : "Order details"}
-            {order && <ChannelBadge channel={order.channel} />}
+            {order && <ChannelBadge channel={order.channel} platform={order.platform} />}
           </DialogTitle>
         </DialogHeader>
         <StatusNote note={note} onClear={clearNote} />

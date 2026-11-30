@@ -4,14 +4,12 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { motion } from "motion/react";
 import { ShieldCheck } from "lucide-react";
-import { DEFAULT_MODULES_BY_BUSINESS, type BusinessType, type SessionUser } from "@restrocore/types";
-import { hasPermission } from "@/hooks/use-auth";
+import type { SessionUser } from "@restrocore/types";
 import { cn } from "@/lib/utils";
 import { useI18n } from "@/lib/i18n/context";
 import { useNavBadges } from "@/hooks/use-nav-badges";
-import { useBranch } from "@/hooks/use-branch";
-import { useHotelSettings } from "@/hooks/use-hotel";
-import { NAV_GROUPS, NAV_ITEMS } from "./nav-items";
+import { NAV_GROUPS } from "./nav-items";
+import { useVisibleNav } from "./visible-nav";
 
 export function SidebarNav({
   user,
@@ -25,16 +23,7 @@ export function SidebarNav({
   const pathname = usePathname();
   const { t } = useI18n();
   const badges = useNavBadges();
-  const isSuper = user?.isSuperAdmin || user?.roleName === "SUPERADMIN";
-  const { branchId } = useBranch();
-  const { data: hotel } = useHotelSettings(branchId);
-  const modules: readonly string[] = hotel?.enabledModules?.length
-    ? hotel.enabledModules
-    : DEFAULT_MODULES_BY_BUSINESS[(hotel?.businessType as BusinessType | undefined) ?? "RESTAURANT"];
-  const allowed = NAV_ITEMS.filter((item) =>
-    (!item.permission || isSuper || hasPermission(user, item.permission))
-    && (!item.module || modules.includes(item.module))
-  );
+  const { items: allowed, isSuper } = useVisibleNav(user);
 
   const activeHref = allowed
     .filter((i) => pathname === i.href || pathname?.startsWith(`${i.href}/`))

@@ -116,6 +116,7 @@ export default function StaffPage() {
                     ) : (
                       <Select
                         value={member.role.id}
+                        items={roles?.map((r) => ({ value: r.id, label: r.label }))}
                         onValueChange={(nextRoleId) => {
                           if (!nextRoleId || nextRoleId === member.role.id) return;
                           updateStaff.mutate(

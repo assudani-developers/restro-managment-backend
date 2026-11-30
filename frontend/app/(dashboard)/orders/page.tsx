@@ -249,7 +249,7 @@ function OrderRow({
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-sm font-semibold text-foreground">#{order.orderNumber}</span>
           <span className="text-sm text-foreground">{name}</span>
-          <ChannelBadge channel={order.channel} />
+          <ChannelBadge channel={order.channel} platform={order.platform} />
           <TypeBadge type={order.type} />
           {order.acceptance === "PENDING" && (
             <Badge className="font-normal">Needs action</Badge>

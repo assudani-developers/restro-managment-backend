@@ -2,8 +2,8 @@
   "name": "restrocore",
   "private": true,
   "version": "0.1.0",
-  "description": "RestroCore — Modern Offline-First Restaurant POS & Management System",
-  "author": "RestroCore Team",
+  "description": "Morihix HMS — Modern Offline-First Restaurant POS & Management System",
+  "author": "Morihix HMS",
   "license": "AGPL-3.0-only",
   "repository": {
     "type": "git",
@@ -36,6 +36,7 @@
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
     "setup:master-admin": "npm --prefix backend run setup:master-admin",
+    "set-admins": "npm --prefix backend run set-admins",
     "build-windows-msix": "pwsh -NoProfile -File windows/msix/build-windows-msix.ps1 && pwsh -NoProfile -File windows/msix/validate-msix.ps1"
   },
   "devDependencies": {

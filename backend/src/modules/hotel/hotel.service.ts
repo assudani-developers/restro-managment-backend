@@ -5,6 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { deviceTag } from '../../sync/device-tag';
 import { Prisma, type FolioEntryType, type RoomStatus } from '@prisma/client';
 import type { z } from 'zod';
 import { distanceMetres } from '../../common/geofence-pass';
@@ -581,7 +582,7 @@ export class HotelService {
       .slice(0, 3) || 'HTL';
     const prefix = table === 'event' ? `${initials}-EV` : initials;
     const year = new Date().getFullYear();
-    const like = `${prefix}-${year}-`;
+    const like = `${prefix}-${year}-${await deviceTag(this.prisma)}`;
     const count =
       table === 'booking'
         ? await tx.booking.count({ where: { branchId, code: { startsWith: like } } })

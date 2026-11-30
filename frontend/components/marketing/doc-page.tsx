@@ -1,7 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { Logo } from "@/components/layout/logo";
-import { CreditFooter } from "@/components/layout/credit-footer";
 
 export function DocPage({
   title,
@@ -18,7 +17,7 @@ export function DocPage({
         <div className="mx-auto flex max-w-3xl items-center justify-between">
           <Link href="/" className="flex items-center gap-2.5">
             <Logo size={26} />
-            <span className="text-sm font-semibold text-foreground">RestroCore</span>
+            <span className="text-sm font-semibold text-foreground">Morihix HMS</span>
           </Link>
           <Link href="/" className="text-sm text-muted-foreground hover:text-foreground">
             &larr; Back to home
@@ -32,7 +31,6 @@ export function DocPage({
         <div className="mt-10 flex flex-col gap-10">{children}</div>
       </main>
 
-      <CreditFooter className="max-w-3xl mx-auto w-full" />
     </div>
   );
 }

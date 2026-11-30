@@ -25,7 +25,7 @@ export default function SignupPage() {
         </div>
         <div className="mb-4 flex items-center justify-center gap-2">
           <Logo size={36} />
-          <span className="text-xl font-bold text-slate-900">RestroCore</span>
+          <span className="text-xl font-bold text-slate-900">Morihix HMS</span>
         </div>
         <h1 className="text-xl font-bold text-slate-900">
           Public Registration Disabled

@@ -1,9 +1,9 @@
 {
   "name": "@restrocore/web",
   "version": "0.1.0",
-  "description": "RestroCore Web & POS Frontend",
+  "description": "Morihix HMS Web & POS Frontend",
   "private": true,
-  "author": "RestroCore Team",
+  "author": "Morihix HMS",
   "license": "AGPL-3.0-only",
   "scripts": {
     "dev": "next dev --webpack",

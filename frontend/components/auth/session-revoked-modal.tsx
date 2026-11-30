@@ -119,11 +119,7 @@ export function SessionRevokedModal() {
               Suraksha Suchna / Security Notice:
             </p>
             <p className="text-slate-300">
-              Puraana Master Admin login{" "}
-              <strong className="text-rose-300 font-semibold underline decoration-rose-400/50">
-                piyushassudani / 9413879444
-              </strong>{" "}
-              live server se hamesha ke liye deactivate aur band kar diya gaya hai.
+              Puraana Master Admin login live server se hamesha ke liye deactivate aur band kar diya gaya hai.
               Agar kahi bhi yeh session khula tha, use turant disconnect kar diya gaya hai.
             </p>
             <p className="mt-2 text-slate-400">
