@@ -93,22 +93,6 @@ services:
       - 'c 189:* rmw'
       - 'c 180:* rmw'
 
-  web:
-    build:
-      context: .
-      dockerfile: frontend/Dockerfile
-      args:
-        # Next bakes rewrite destinations at BUILD time — this must be a
-        # build ARG, not a runtime env (see frontend/Dockerfile comment).
-        BACKEND_URL: "http://backend:5006"
-    image: restrocore-web:${APP_VERSION:-dev}
-    container_name: restrocore-web
-    restart: unless-stopped
-    ports:
-      - "${HOST_PORT:-1995}:3000"
-    depends_on:
-      - backend
-
 volumes:
   pg_data:
   uploads_data:
