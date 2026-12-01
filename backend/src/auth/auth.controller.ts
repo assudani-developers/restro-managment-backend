@@ -17,7 +17,7 @@ import {
   twoFactorDisableSchema,
   type SessionUser,
 } from '@restrocore/types';
-import { Throttle } from '@nestjs/throttler';
+import { SkipThrottle, Throttle } from '@nestjs/throttler';
 import type { Response } from 'express';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
@@ -146,6 +146,7 @@ export class AuthController {
     return this.twoFactor.adminReset(user.id, user.restaurantId, userId);
   }
 
+  @SkipThrottle()
   @UseGuards(JwtAuthGuard)
   @Get('me')
   me(@CurrentUser() user: unknown) {
