@@ -14,6 +14,7 @@ export interface KotPrintResult {
   ok: true;
   printed: { id: string; ticketNumber: string; reprint: number }[];
   unsupportedChars: string[];
+  data?: string;
 }
 
 // Prints kitchen tickets (KOTs) on the branch's thermal printer.
@@ -56,13 +57,23 @@ export class KotPrintService {
     });
   }
 
-  async printTicket(branchId: string, kotId: string, reprint: boolean) {
+  async printTicket(
+    branchId: string,
+    kotId: string,
+    reprint: boolean,
+    outputBytes = false,
+  ) {
     const kots = await this.load(branchId, { id: kotId });
     if (kots.length === 0) throw new NotFoundException('KOT not found');
-    return this.run(branchId, kots, reprint);
+    return this.run(branchId, kots, reprint, outputBytes);
   }
 
-  async printOrder(branchId: string, orderId: string, reprint: boolean) {
+  async printOrder(
+    branchId: string,
+    orderId: string,
+    reprint: boolean,
+    outputBytes = false,
+  ) {
     const order = await this.prisma.order.findFirst({
       where: { id: orderId, branchId },
       select: { id: true },
@@ -75,13 +86,14 @@ export class KotPrintService {
         message: 'This order has no kitchen tickets to print',
       });
     }
-    return this.run(branchId, kots, reprint);
+    return this.run(branchId, kots, reprint, outputBytes);
   }
 
   private async run(
     branchId: string,
     kots: Awaited<ReturnType<KotPrintService['load']>>,
     reprint: boolean,
+    outputBytes = false,
   ): Promise<KotPrintResult> {
     const todo = reprint ? kots : kots.filter((k) => k.printedCount === 0);
     if (todo.length === 0) {
@@ -97,6 +109,7 @@ export class KotPrintService {
       printed: [],
       unsupportedChars: [],
     };
+    const byteChunks: Buffer[] = [];
     for (const kot of todo) {
       if (!reprint) {
         const claimed = await this.prisma.kot.updateMany({
@@ -146,24 +159,28 @@ export class KotPrintService {
         },
       });
 
-      try {
-        await sendToBranchPrinter(branch, job.buffer);
-      } catch (err) {
-        const message = err instanceof Error ? err.message : 'Printing failed';
-        await this.prisma.kot.update({
-          where: { id: kot.id },
-          data: {
-            lastPrintError: message.slice(0, 300),
-            // Release the first-print claim so a retry can print it.
-            ...(reprint ? {} : { printedCount: 0, printedAt: null }),
-          },
-        });
-        if (err instanceof PrinterNotFoundError) {
-          throw new ServiceUnavailableException(err.message);
+      if (outputBytes) {
+        byteChunks.push(job.buffer);
+      } else {
+        try {
+          await sendToBranchPrinter(branch, job.buffer);
+        } catch (err) {
+          const message = err instanceof Error ? err.message : 'Printing failed';
+          await this.prisma.kot.update({
+            where: { id: kot.id },
+            data: {
+              lastPrintError: message.slice(0, 300),
+              // Release the first-print claim so a retry can print it.
+              ...(reprint ? {} : { printedCount: 0, printedAt: null }),
+            },
+          });
+          if (err instanceof PrinterNotFoundError) {
+            throw new ServiceUnavailableException(err.message);
+          }
+          throw new ServiceUnavailableException(
+            `Kitchen printer error: ${message}`,
+          );
         }
-        throw new ServiceUnavailableException(
-          `Kitchen printer error: ${message}`,
-        );
       }
 
       const updated = await this.prisma.kot.update({
@@ -194,6 +211,9 @@ export class KotPrintService {
       });
     }
     result.unsupportedChars = [...new Set(result.unsupportedChars)];
+    if (outputBytes) {
+      result.data = Buffer.concat(byteChunks).toString('base64');
+    }
     return result;
   }
 }

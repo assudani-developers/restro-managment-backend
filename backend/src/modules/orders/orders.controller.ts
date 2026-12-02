@@ -564,6 +564,7 @@ export class OrdersController {
     @CurrentUser() user: SessionUser,
     @Query('branchId') branchId?: string,
     @Query('kind') kind?: string,
+    @Query('output') output?: string,
   ) {
     let profile = resolveProfile();
     let target: BranchPrinterTarget = {
@@ -580,6 +581,9 @@ export class OrdersController {
       kind === 'kot'
         ? buildKotTestSlip(profile).buffer
         : buildTestSlip(profile);
+    if (output === 'bytes') {
+      return { ok: true, profile, data: buffer.toString('base64') };
+    }
     await this.deliver(target, buffer);
     return { ok: true, profile };
   }
@@ -590,6 +594,7 @@ export class OrdersController {
   async openDrawer(
     @CurrentUser() user: SessionUser,
     @Query('branchId') branchId?: string,
+    @Query('output') output?: string,
   ) {
     let target: BranchPrinterTarget = {
       printerConnection: 'USB',
@@ -600,7 +605,11 @@ export class OrdersController {
       await this.branchAccess.assertAccess(user.restaurantId, branchId, user.id);
       target = await this.ordersService.printerTarget(branchId);
     }
-    await this.deliver(target, buildOpenDrawer());
+    const drawerBytes = buildOpenDrawer();
+    if (output === 'bytes') {
+      return { ok: true, data: drawerBytes.toString('base64') };
+    }
+    await this.deliver(target, drawerBytes);
     return { ok: true };
   }
 
@@ -682,9 +691,15 @@ export class OrdersController {
     @Query('branchId') branchId: string,
     @Param('id') id: string,
     @Query('reprint') reprint?: string,
+    @Query('output') output?: string,
   ) {
     await this.branchAccess.assertAccess(user.restaurantId, branchId, user.id);
-    return this.kotPrint.printOrder(branchId, id, reprint === 'true');
+    return this.kotPrint.printOrder(
+      branchId,
+      id,
+      reprint === 'true',
+      output === 'bytes',
+    );
   }
 
   // Kept for older clients; same behaviour as POST :id/print/kot.
@@ -695,8 +710,9 @@ export class OrdersController {
     @Query('branchId') branchId: string,
     @Param('id') id: string,
     @Query('reprint') reprint?: string,
+    @Query('output') output?: string,
   ) {
-    return this.printKot(user, branchId, id, reprint);
+    return this.printKot(user, branchId, id, reprint, output);
   }
 
   // GST e-invoice file for a business customer; the portal issues the IRN.
