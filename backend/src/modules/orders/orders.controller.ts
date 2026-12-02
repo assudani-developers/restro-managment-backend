@@ -210,6 +210,19 @@ export class OrdersController {
     });
   }
 
+  @Auth('menu.manage')
+  @Get('qr-analytics')
+  async qrAnalytics(
+    @CurrentUser() user: SessionUser,
+    @Query('branchId') branchId: string,
+    @Query('days') daysRaw?: string,
+  ) {
+    await this.branchAccess.assertAccess(user.restaurantId, branchId, user.id);
+    const parsed = Number.parseInt(daysRaw ?? '30', 10);
+    const days = Number.isFinite(parsed) ? Math.min(365, Math.max(1, parsed)) : 30;
+    return this.ordersService.getQrAnalytics(branchId, days);
+  }
+
   @Auth('orders.create')
   @Get(':id')
   async getOrder(

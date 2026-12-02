@@ -2592,4 +2592,71 @@ export class OrdersService {
     this.realtime.emitToBranch(branchId, 'kot.updated', updated);
     return updated;
   }
+
+  /** Live QR / online menu ordering analytics from the database. */
+  async getQrAnalytics(branchId: string, days = 30) {
+    const since = new Date(Date.now() - days * 86_400_000);
+    const orders = await this.prisma.order.findMany({
+      where: {
+        branchId,
+        channel: 'ONLINE',
+        createdAt: { gte: since },
+      },
+      select: {
+        id: true,
+        type: true,
+        status: true,
+        acceptance: true,
+        totalAmount: true,
+        tableId: true,
+        table: { select: { id: true, name: true, number: true } },
+        items: {
+          select: { nameSnapshot: true, quantity: true, lineTotal: true },
+        },
+      },
+    });
+
+    const nonCancelled = orders.filter((o) => o.status !== 'CANCELLED');
+    const paid = nonCancelled.filter((o) => o.status === 'PAID');
+    const active = nonCancelled.filter((o) => o.status === 'OPEN' || o.status === 'BILLED');
+    const pendingAcceptance = active.filter((o) => o.acceptance === 'PENDING').length;
+
+    const totalRevenue = paid.reduce((sum, o) => sum + Number(o.totalAmount), 0);
+    const avgOrderValue = paid.length > 0 ? totalRevenue / paid.length : 0;
+    const dineInCount = nonCancelled.filter((o) => o.type === 'QR_ORDER' || o.type === 'DINE_IN').length;
+    const deliveryCount = nonCancelled.filter((o) => o.type === 'DELIVERY').length;
+
+    const itemAgg = new Map<string, { name: string; quantity: number; revenue: number }>();
+    const tableAgg = new Map<string, { tableId: string; label: string; orders: number; revenue: number }>();
+
+    for (const o of nonCancelled) {
+      for (const item of o.items) {
+        const cur = itemAgg.get(item.nameSnapshot) ?? { name: item.nameSnapshot, quantity: 0, revenue: 0 };
+        cur.quantity += item.quantity;
+        cur.revenue += Number(item.lineTotal);
+        itemAgg.set(item.nameSnapshot, cur);
+      }
+      if (o.tableId) {
+        const label = o.table?.name ?? (o.table?.number ? `Table ${o.table.number}` : 'Table');
+        const cur = tableAgg.get(o.tableId) ?? { tableId: o.tableId, label, orders: 0, revenue: 0 };
+        cur.orders += 1;
+        if (o.status === 'PAID') cur.revenue += Number(o.totalAmount);
+        tableAgg.set(o.tableId, cur);
+      }
+    }
+
+    return {
+      days,
+      totalOrders: nonCancelled.length,
+      paidOrders: paid.length,
+      activeOrders: active.length,
+      pendingAcceptance,
+      totalRevenue: Math.round(totalRevenue * 100) / 100,
+      avgOrderValue: Math.round(avgOrderValue * 100) / 100,
+      dineInCount,
+      deliveryCount,
+      topItems: [...itemAgg.values()].sort((a, b) => b.quantity - a.quantity).slice(0, 5),
+      topTables: [...tableAgg.values()].sort((a, b) => b.orders - a.orders).slice(0, 5),
+    };
+  }
 }
