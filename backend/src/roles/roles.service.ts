@@ -4,9 +4,16 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import type { CreateRoleDto, UpdateRoleDto } from '@restrocore/types';
+import {
+  DEFAULT_ROLE_PERMISSIONS,
+  PERMISSIONS,
+  STAFF_ROLES,
+  type CreateRoleDto,
+  type UpdateRoleDto,
+} from '@restrocore/types';
 import { AuditService } from '../audit/audit.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { RealtimeGateway } from '../realtime/realtime.gateway';
 
 const SELECT = {
   id: true,
@@ -32,14 +39,57 @@ export class RolesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly realtime: RealtimeGateway,
   ) {}
 
-  list(restaurantId: string) {
-    return this.prisma.role.findMany({
+  async list(restaurantId: string) {
+    const existing = await this.prisma.role.findMany({
       where: { restaurantId },
       select: SELECT,
       orderBy: { label: 'asc' },
     });
+    const existingNames = new Set(existing.map((r) => r.name.toUpperCase()));
+    const missingRoles = STAFF_ROLES.filter((name) => !existingNames.has(name));
+    if (missingRoles.length > 0) {
+      for (const p of PERMISSIONS) {
+        await this.prisma.permission.upsert({
+          where: { key: p.key },
+          update: {},
+          create: p,
+        });
+      }
+      const allPerms = await this.prisma.permission.findMany();
+      const permByKey = new Map(allPerms.map((p) => [p.key, p.id]));
+      for (const roleName of missingRoles) {
+        const label =
+          roleName === 'CASHIER'
+            ? 'Cashier / Billing'
+            : roleName
+                .split('_')
+                .map((w) => w.charAt(0) + w.slice(1).toLowerCase())
+                .join(' ');
+        await this.prisma.role.create({
+          data: {
+            restaurantId,
+            name: roleName,
+            label,
+            isSystem: roleName === 'OWNER',
+            permissions: {
+              create: DEFAULT_ROLE_PERMISSIONS[roleName]
+                .map((k) => permByKey.get(k))
+                .filter((id): id is string => Boolean(id))
+                .map((permissionId) => ({ permissionId })),
+            },
+          },
+        });
+      }
+      return this.prisma.role.findMany({
+        where: { restaurantId },
+        select: SELECT,
+        orderBy: { label: 'asc' },
+      });
+    }
+    return existing;
   }
 
   async create(restaurantId: string, actorId: string, dto: CreateRoleDto) {
@@ -130,6 +180,7 @@ export class RolesService {
       metadata: { label: dto.label, permissionKeys: dto.permissionKeys },
     });
 
+    this.realtime.emitToRestaurant(restaurantId, 'permissions.updated', { roleId: id });
     return updated;
   }
 

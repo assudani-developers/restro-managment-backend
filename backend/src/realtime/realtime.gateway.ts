@@ -98,6 +98,9 @@ export class RealtimeGateway
       }
 
       await client.join(this.branchRoom(branchId));
+      if (activeRestaurantId) {
+        await client.join(this.restaurantRoom(activeRestaurantId));
+      }
       // Every socket also joins a room keyed to its own authenticated user
       // id, independent of which branch it's viewing — this is what lets
       // notifications.service.ts target a specific user (or a resolved set
@@ -123,6 +126,10 @@ export class RealtimeGateway
     this.server.to(this.branchRoom(branchId)).emit(event, payload);
   }
 
+  emitToRestaurant(restaurantId: string, event: string, payload: unknown) {
+    this.server.to(this.restaurantRoom(restaurantId)).emit(event, payload);
+  }
+
   // Targets exactly the given users' sockets (wherever/whichever branch
   // they're currently viewing), regardless of branch-room membership. Used
   // by NotificationsService so a permission-gated or single-recipient
@@ -145,6 +152,10 @@ export class RealtimeGateway
 
   private branchRoom(branchId: string) {
     return `branch:${branchId}`;
+  }
+
+  private restaurantRoom(restaurantId: string) {
+    return `restaurant:${restaurantId}`;
   }
 
   private userRoom(userId: string) {

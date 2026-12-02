@@ -560,7 +560,7 @@ export class SuperAdminService {
         ...(dto.enabledModules ? { enabledModules: dto.enabledModules } : {}),
       },
     });
-
+    this.realtime.emitToRestaurant(id, 'hotel.settings', {});
     return updated;
   }
 

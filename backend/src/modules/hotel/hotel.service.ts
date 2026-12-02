@@ -219,6 +219,7 @@ export class HotelService {
       this.prisma.restaurant.update({ where: { id: b.restaurantId }, data: restaurantData }),
       this.prisma.branch.update({ where: { id: branchId }, data: branchFields }),
     ]);
+    this.realtime.emitToRestaurant(b.restaurantId, 'hotel.settings', { branchId });
     return this.getSettings(branchId);
   }
 
