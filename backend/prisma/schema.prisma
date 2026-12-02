@@ -57,8 +57,12 @@ model Restaurant {
   accentColor   String? @default("#C9973F")
   tagline       String?
   coverImageUrl String?
-  menuDesign    Json?
-  currency      String  @default("INR")
+  menuDesign        Json?
+  slug              String?  @unique
+  billTemplate      Json?
+  billLockedFields  String[] @default([])
+  requestSlaSeconds Int      @default(30)
+  currency          String   @default("INR")
   timezone      String  @default("Asia/Kolkata")
 
   // UPI payee for the dynamic QR shown at checkout and on the customer

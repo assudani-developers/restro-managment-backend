@@ -1,5 +1,6 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
+import { randomBytes } from 'node:crypto';
 import * as bcrypt from 'bcrypt';
 import { DEFAULT_MODULES_BY_BUSINESS, DEFAULT_ROLE_PERMISSIONS, PERMISSIONS, STAFF_ROLES, registerSchema, type BusinessType } from '@restrocore/types';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -83,6 +84,7 @@ export class SuperAdminService {
     return restaurants.map((r: any) => ({
       id: r.id,
       name: r.name,
+      slug: r.slug,
       businessType: r.businessType,
       enabledModules: r.enabledModules,
       legalName: r.legalName,
@@ -101,6 +103,7 @@ export class SuperAdminService {
 
   async createRestaurant(dto: {
     restaurantName: string;
+    slug?: string;
     legalName?: string;
     currency?: string;
     timezone?: string;
@@ -163,11 +166,18 @@ export class SuperAdminService {
     const allPermissions = await this.prisma.permission.findMany();
 
     const passwordHash = await bcrypt.hash(dto.ownerPassword, 12);
+    const baseSlug = (dto.slug || restaurantName)
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '') || `property-${Date.now()}`;
+    const slugTaken = await this.prisma.restaurant.findUnique({ where: { slug: baseSlug }, select: { id: true } });
+    const slug = slugTaken ? `${baseSlug}-${randomBytes(2).toString('hex')}` : baseSlug;
 
     return this.prisma.$transaction(async (tx) => {
       const restaurant = await tx.restaurant.create({
         data: {
           name: restaurantName,
+          slug,
           legalName: dto.legalName?.trim() || null,
           currency: dto.currency || 'INR',
           timezone: dto.timezone || 'Asia/Kolkata',
@@ -683,5 +693,113 @@ export class SuperAdminService {
     });
 
     return updated;
+  }
+
+  async updateBillTemplate(
+    restaurantId: string,
+    dto: { template?: Record<string, unknown>; lockedFields?: string[] },
+  ) {
+    const r = await this.prisma.restaurant.findUnique({ where: { id: restaurantId } });
+    if (!r) throw new NotFoundException('Restaurant not found');
+    const updated = await this.prisma.restaurant.update({
+      where: { id: restaurantId },
+      data: {
+        ...(dto.template !== undefined ? { billTemplate: dto.template as never } : {}),
+        ...(dto.lockedFields !== undefined ? { billLockedFields: dto.lockedFields } : {}),
+      },
+      select: { billTemplate: true, billLockedFields: true },
+    });
+    return { template: updated.billTemplate, lockedFields: updated.billLockedFields };
+  }
+
+  /** Creates the DRD demo client THAR HOTEL (3 floors, 30 rooms, 15 tables, 50m geo-fence) idempotently. */
+  async createDemoTharHotel() {
+    const existing = await this.prisma.restaurant.findUnique({
+      where: { slug: 'thar-hotel' },
+      include: { branches: { select: { id: true }, take: 1 } },
+    });
+    if (existing) {
+      return {
+        alreadyExists: true,
+        restaurantId: existing.id,
+        restaurantName: existing.name,
+        slug: existing.slug,
+        branchId: existing.branches[0]?.id ?? null,
+        ownerEmail: 'owner@tharhotel.demo',
+      };
+    }
+
+    const created = await this.createRestaurant({
+      restaurantName: 'THAR HOTEL',
+      slug: 'thar-hotel',
+      legalName: 'Thar Hospitality Pvt Ltd',
+      currency: 'INR',
+      timezone: 'Asia/Kolkata',
+      branchName: 'Jaisalmer Flagship',
+      branchAddress: 'Sam Road, Jaisalmer, Rajasthan',
+      branchPhone: '+91 98290 00001',
+      gstNumber: '08AABCT1234F1Z5',
+      country: 'IN',
+      tableCount: 15,
+      kitchenStations: ['Main Kitchen', 'Tandoor & Grill', 'Beverages & Bar'],
+      ownerName: 'Thar Hotel Malik',
+      ownerEmail: 'owner@tharhotel.demo',
+      ownerPassword: 'TharHotel@2026',
+      ownerPhone: '+91 98290 00001',
+      plan: 'ENTERPRISE',
+      businessType: 'HOTEL',
+      enabledModules: [
+        'pos', 'tables', 'kds', 'qrMenu', 'reservations', 'delivery',
+        'rooms', 'bookings', 'housekeeping', 'roomService', 'inventory', 'accounting',
+      ],
+    });
+
+    await this.prisma.branch.update({
+      where: { id: created.branchId },
+      data: {
+        geofenceEnabled: true,
+        geofenceRadiusM: 50,
+        latitude: 26.9157,
+        longitude: 70.9083,
+        wifiName: 'THAR_GUEST_WIFI',
+        wifiPassword: 'Thar@Guest2026',
+      },
+    });
+
+    const categories = await Promise.all([
+      this.prisma.roomCategory.create({
+        data: { branchId: created.branchId, name: 'Standard', code: 'STD', baseRate: 2500, extraGuestRate: 500, bedType: 'DOUBLE', amenities: ['AC', 'Wi-Fi', 'TV'] },
+      }),
+      this.prisma.roomCategory.create({
+        data: { branchId: created.branchId, name: 'Deluxe', code: 'DLX', baseRate: 4200, extraGuestRate: 800, bedType: 'KING', amenities: ['AC', 'Wi-Fi', 'Breakfast', 'Balcony'] },
+      }),
+      this.prisma.roomCategory.create({
+        data: { branchId: created.branchId, name: 'Royal Suite', code: 'STE', baseRate: 7500, extraGuestRate: 1200, bedType: 'SUITE', amenities: ['AC', 'Wi-Fi', 'Breakfast', 'Bathtub', 'Desert View'] },
+      }),
+    ]);
+
+    const floorNames = ['Ground Floor', '1st Floor', '2nd Floor'];
+    const roomRows = Array.from({ length: 30 }, (_, idx) => {
+      const floorIdx = Math.floor(idx / 10);
+      const numInFloor = (idx % 10) + 1;
+      const number = floorIdx === 0 ? `G-${String(numInFloor).padStart(2, '0')}` : `${floorIdx}${String(numInFloor).padStart(2, '0')}`;
+      const cat = categories[floorIdx] ?? categories[0];
+      return {
+        branchId: created.branchId,
+        categoryId: cat.id,
+        number,
+        floorLabel: floorNames[floorIdx],
+        qrToken: `thar-rm-${randomBytes(8).toString('hex')}`,
+      };
+    });
+    await this.prisma.room.createMany({ data: roomRows });
+
+    return {
+      alreadyExists: false,
+      ...created,
+      slug: 'thar-hotel',
+      roomsCount: 30,
+      ownerPassword: 'TharHotel@2026',
+    };
   }
 }

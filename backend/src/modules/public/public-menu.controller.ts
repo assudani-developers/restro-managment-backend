@@ -19,6 +19,11 @@ import { PublicMenuService } from './public-menu.service';
 export class PublicMenuController {
   constructor(private readonly publicMenuService: PublicMenuService) {}
 
+  @Get('tenant/:slug')
+  getTenantBySlug(@Param('slug') slug: string) {
+    return this.publicMenuService.getTenantBySlug(slug);
+  }
+
   @Get('menu/:qrToken')
   getMenu(@Param('qrToken') qrToken: string) {
     return this.publicMenuService.getMenuByQrToken(qrToken);

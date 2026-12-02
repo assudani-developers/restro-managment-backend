@@ -68,6 +68,7 @@ export class SuperAdminController {
     @Body()
     body: {
       restaurantName: string;
+      slug?: string;
       legalName?: string;
       currency?: string;
       timezone?: string;
@@ -89,6 +90,22 @@ export class SuperAdminController {
   ) {
     this.assertSuperAdmin(user);
     return this.superAdminService.createRestaurant(body);
+  }
+
+  @Post('demo-hotel')
+  deployDemoHotel(@CurrentUser() user: SessionUser) {
+    this.assertSuperAdmin(user);
+    return this.superAdminService.createDemoTharHotel();
+  }
+
+  @Patch('restaurants/:id/bill-template')
+  updateBillTemplate(
+    @CurrentUser() user: SessionUser,
+    @Param('id') id: string,
+    @Body() body: { template?: Record<string, unknown>; lockedFields?: string[] },
+  ) {
+    this.assertSuperAdmin(user);
+    return this.superAdminService.updateBillTemplate(id, body);
   }
 
   @Post('restaurants/:id/switch')

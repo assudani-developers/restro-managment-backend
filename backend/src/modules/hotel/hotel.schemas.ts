@@ -122,7 +122,7 @@ export const hotelSettingsSchema = z.object({
   latitude: z.coerce.number().min(-90).max(90).optional().nullable(),
   longitude: z.coerce.number().min(-180).max(180).optional().nullable(),
   geofenceEnabled: z.boolean().optional(),
-  geofenceRadiusM: z.coerce.number().int().min(50).max(5000).optional(),
+  geofenceRadiusM: z.coerce.number().int().min(10).max(5000).optional(),
   checkInTime: hhmm.optional(),
   checkOutTime: hhmm.optional(),
   checkoutSoonHours: z.coerce.number().int().min(1).max(12).optional(),

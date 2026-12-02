@@ -15,6 +15,38 @@ export class PublicMenuService {
     private readonly realtime: RealtimeGateway,
   ) {}
 
+  async getTenantBySlug(rawSlug: string) {
+    const slug = rawSlug.trim().toLowerCase();
+    const r = await this.prisma.restaurant.findUnique({
+      where: { slug },
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        businessType: true,
+        logoUrl: true,
+        tagline: true,
+        brandColor: true,
+        accentColor: true,
+        isActive: true,
+        branches: { where: { isActive: true }, select: { id: true, name: true }, orderBy: { createdAt: 'asc' }, take: 1 },
+      },
+    });
+    if (!r) throw new NotFoundException('Property not found');
+    return {
+      id: r.id,
+      name: r.name,
+      slug: r.slug,
+      businessType: r.businessType,
+      logoUrl: r.logoUrl,
+      tagline: r.tagline,
+      brandColor: r.brandColor,
+      accentColor: r.accentColor,
+      isActive: r.isActive,
+      defaultBranchId: r.branches[0]?.id ?? null,
+    };
+  }
+
   private async resolveTable(qrToken: string) {
     const table = await this.prisma.table.findUnique({
       where: { qrToken },

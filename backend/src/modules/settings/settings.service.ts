@@ -140,4 +140,40 @@ export class SettingsService {
     });
     return { kioskToken };
   }
+
+  async getBillTemplate(restaurantId: string) {
+    const r = await this.prisma.restaurant.findUnique({
+      where: { id: restaurantId },
+      select: { billTemplate: true, billLockedFields: true },
+    });
+    if (!r) throw new NotFoundException('Restaurant not found');
+    return { template: r.billTemplate ?? null, lockedFields: r.billLockedFields ?? [] };
+  }
+
+  async updateBillTemplate(restaurantId: string, userId: string, template: Record<string, unknown>) {
+    const current = await this.prisma.restaurant.findUnique({
+      where: { id: restaurantId },
+      select: { billTemplate: true, billLockedFields: true },
+    });
+    if (!current) throw new NotFoundException('Restaurant not found');
+    const prev = (current.billTemplate as Record<string, unknown> | null) ?? {};
+    const merged: Record<string, unknown> = { ...template };
+    // Preserve any top-level keys locked by Master Admin.
+    for (const lockedKey of current.billLockedFields ?? []) {
+      if (lockedKey in prev) merged[lockedKey] = prev[lockedKey];
+    }
+    const updated = await this.prisma.restaurant.update({
+      where: { id: restaurantId },
+      data: { billTemplate: merged as never },
+      select: { billTemplate: true, billLockedFields: true },
+    });
+    await this.audit.record({
+      userId,
+      action: 'settings.bill_template_updated',
+      entity: 'Restaurant',
+      entityId: restaurantId,
+      metadata: { paperSize: String(merged.paperSize ?? 'THERMAL_80') },
+    });
+    return { template: updated.billTemplate, lockedFields: updated.billLockedFields };
+  }
 }

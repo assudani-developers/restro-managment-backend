@@ -37,6 +37,21 @@ export class SettingsController {
   ) {}
 
   @Auth('settings.manage')
+  @Get('bill-template')
+  getBillTemplate(@CurrentUser() user: SessionUser) {
+    return this.settingsService.getBillTemplate(user.restaurantId);
+  }
+
+  @Auth('settings.manage')
+  @Patch('bill-template')
+  updateBillTemplate(
+    @CurrentUser() user: SessionUser,
+    @Body() body: Record<string, unknown>,
+  ) {
+    return this.settingsService.updateBillTemplate(user.restaurantId, user.id, body);
+  }
+
+  @Auth('settings.manage')
   @Get()
   async get(
     @CurrentUser() user: SessionUser,
