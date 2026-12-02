@@ -65,7 +65,11 @@ export class RealtimeGateway
   // fails either check is disconnected before joining any room.
   async handleConnection(client: Socket) {
     try {
-      const token = this.extractSessionCookie(client);
+      const authToken =
+        typeof client.handshake.auth?.token === 'string' && client.handshake.auth.token
+          ? client.handshake.auth.token
+          : null;
+      const token = this.extractSessionCookie(client) ?? authToken;
       if (!token) throw new Error('No session cookie');
 
       const payload = this.jwt.verify<{ sub: string; impersonatedRestaurantId?: string }>(token);

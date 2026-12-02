@@ -66,7 +66,7 @@ export function permissionSatisfied(held: readonly string[], required: string): 
 // Dashboard revenue/trends and the sales-total reports. Deliberately NOT
 // implied by sales.view (RESTAURANT_MANAGER holds that one).
 export const SALES_DASHBOARD_DEFAULT_ROLES = [
-  "OWNER", "ADMINISTRATOR", "ACCOUNTANT", "CASHIER",
+  "OWNER", "ADMINISTRATOR", "ACCOUNTANT",
 ] as const;
 
 export const STAFF_ROLES = [
@@ -92,7 +92,7 @@ export type StaffRole = (typeof STAFF_ROLES)[number];
 // the DB, this is just the initial grant set).
 export const DEFAULT_ROLE_PERMISSIONS: Record<StaffRole, PermissionKey[]> = {
   OWNER: PERMISSIONS.map((p) => p.key),
-  ADMINISTRATOR: PERMISSIONS.map((p) => p.key),
+  ADMINISTRATOR: PERMISSIONS.map((p) => p.key).filter((k) => k !== "orders.delete"),
   RESTAURANT_MANAGER: [
     "sales.view", "orders.create", "orders.edit", "orders.cancel", "orders.accept",
     "discounts.apply", "bills.print", "tables.manage", "tables.view", "menu.manage", "menu.view",
@@ -103,7 +103,6 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<StaffRole, PermissionKey[]> = {
   ],
   CASHIER: [
     "orders.create", "orders.edit", "orders.accept", "bills.print", "discounts.apply",
-    "sales.view", "customers.manage", "dashboard.sales.view",
     "menu.view", "tables.view",
   ],
   // Waiters read the menu and floor plan and run orders; they cannot edit

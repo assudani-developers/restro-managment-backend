@@ -4,6 +4,7 @@ import {
   Get,
   Param,
   Post,
+  Req,
   Res,
   UseGuards,
   UsePipes,
@@ -18,7 +19,7 @@ import {
   type SessionUser,
 } from '@restrocore/types';
 import { SkipThrottle, Throttle } from '@nestjs/throttler';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { ZodValidationPipe } from '../common/pipes/zod-validation.pipe';
@@ -151,6 +152,14 @@ export class AuthController {
   @Get('me')
   me(@CurrentUser() user: unknown) {
     return { user };
+  }
+
+  @SkipThrottle()
+  @UseGuards(JwtAuthGuard)
+  @Get('ws-token')
+  wsToken(@Req() req: Request) {
+    const token = (req.cookies as Record<string, string> | undefined)?.[SESSION_COOKIE] ?? null;
+    return { token };
   }
 
   // Public and unauthenticated — the marketing/login page needs this before

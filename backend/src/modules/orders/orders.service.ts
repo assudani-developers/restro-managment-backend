@@ -709,8 +709,8 @@ export class OrdersService {
     orderIds: string[],
     password: string,
   ) {
-    if (!['OWNER', 'ADMINISTRATOR'].includes(actor.roleName)) {
-      throw new ForbiddenException('Only an admin can delete transactions');
+    if (actor.roleName !== 'OWNER') {
+      throw new ForbiddenException('Only the restaurant owner can delete transactions');
     }
     const user = await this.prisma.user.findUnique({
       where: { id: actor.id },

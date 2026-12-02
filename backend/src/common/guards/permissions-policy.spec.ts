@@ -49,10 +49,10 @@ function allowed(
 }
 
 describe('dashboard sales policy', () => {
-  const sales = ['ACCOUNTANT', 'ADMINISTRATOR', 'CASHIER', 'OWNER'];
+  const sales = ['ACCOUNTANT', 'ADMINISTRATOR', 'OWNER'];
 
   it.each(['getSummary', 'getTrends'])(
-    '%s is open only to owner/admin/accountant/cashier by default',
+    '%s is open only to owner/admin/accountant by default',
     (method) => {
       const ok = STAFF_ROLES.filter((r) =>
         allowed(r, DashboardController, method),

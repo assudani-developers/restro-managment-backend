@@ -1,7 +1,7 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
-import { DEFAULT_MODULES_BY_BUSINESS, PERMISSIONS, registerSchema, type BusinessType } from '@restrocore/types';
+import { DEFAULT_MODULES_BY_BUSINESS, DEFAULT_ROLE_PERMISSIONS, PERMISSIONS, STAFF_ROLES, registerSchema, type BusinessType } from '@restrocore/types';
 import { PrismaService } from '../../prisma/prisma.service';
 import { RealtimeGateway } from '../../realtime/realtime.gateway';
 
@@ -83,6 +83,8 @@ export class SuperAdminService {
     return restaurants.map((r: any) => ({
       id: r.id,
       name: r.name,
+      businessType: r.businessType,
+      enabledModules: r.enabledModules,
       legalName: r.legalName,
       logoUrl: r.logoUrl,
       currency: r.currency,
@@ -144,7 +146,7 @@ export class SuperAdminService {
     }
 
     const existing = await this.prisma.user.findFirst({
-      where: { email: ownerEmail },
+      where: { email: { equals: ownerEmail, mode: 'insensitive' } },
     });
     if (existing) {
       throw new BadRequestException('An account with this email already exists');
@@ -206,24 +208,40 @@ export class SuperAdminService {
         });
       }
 
-      // Create owner role with all permissions
-      const ownerRole = await tx.role.create({
-        data: {
-          restaurantId: restaurant.id,
-          name: 'OWNER',
-          label: 'Owner',
-          isSystem: true,
-          permissions: {
-            create: allPermissions.map((p) => ({ permissionId: p.id })),
+      // Create all default roles for this restaurant so staff/billing/kitchen roles work out of the box
+      const permByKey = new Map(allPermissions.map((p) => [p.key, p.id]));
+      let ownerRoleId = '';
+      for (const roleName of STAFF_ROLES) {
+        const keys = DEFAULT_ROLE_PERMISSIONS[roleName];
+        const roleLabel =
+          roleName === 'CASHIER'
+            ? 'Cashier / Billing'
+            : roleName
+                .split('_')
+                .map((w) => w.charAt(0) + w.slice(1).toLowerCase())
+                .join(' ');
+        const createdRole = await tx.role.create({
+          data: {
+            restaurantId: restaurant.id,
+            name: roleName,
+            label: roleLabel,
+            isSystem: roleName === 'OWNER',
+            permissions: {
+              create: keys
+                .map((k) => permByKey.get(k))
+                .filter((id): id is string => Boolean(id))
+                .map((permissionId) => ({ permissionId })),
+            },
           },
-        },
-      });
+        });
+        if (roleName === 'OWNER') ownerRoleId = createdRole.id;
+      }
 
       // Create owner user
       const owner = await tx.user.create({
         data: {
           restaurantId: restaurant.id,
-          roleId: ownerRole.id,
+          roleId: ownerRoleId,
           name: ownerName,
           email: ownerEmail,
           phone: dto.ownerPhone,

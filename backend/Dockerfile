@@ -20,8 +20,9 @@ FROM base AS deps
 RUN apk add --no-cache openssl python3 make g++ linux-headers eudev-dev libusb-dev pkgconfig
 COPY pnpm-workspace.yaml package.json pnpm-lock.yaml ./
 COPY backend/package.json backend/package.json
+COPY frontend/package.json frontend/package.json
 COPY shared/types/package.json shared/types/package.json
-RUN pnpm install --no-frozen-lockfile
+RUN pnpm install --frozen-lockfile
 
 # --- builder: compile types package, generate Prisma client, build Nest ---
 FROM deps AS builder
