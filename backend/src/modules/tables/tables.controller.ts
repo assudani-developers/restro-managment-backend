@@ -45,6 +45,27 @@ export class TablesController {
     return this.tablesService.listOpenRequests(branchId);
   }
 
+  @Auth('tables.view')
+  @Get('requests/history')
+  async listRequestHistory(
+    @CurrentUser() user: SessionUser,
+    @Query('branchId') branchId: string,
+  ) {
+    await this.branchAccess.assertAccess(user.restaurantId, branchId, user.id);
+    return this.tablesService.listRequestHistory(branchId);
+  }
+
+  @Auth('tables.view', 'orders.edit')
+  @Patch('requests/:id/accept')
+  async acceptRequest(
+    @CurrentUser() user: SessionUser,
+    @Query('branchId') branchId: string,
+    @Param('id') id: string,
+  ) {
+    await this.branchAccess.assertAccess(user.restaurantId, branchId, user.id);
+    return this.tablesService.acceptRequest(branchId, id, user.id);
+  }
+
   @Auth('tables.view', 'orders.edit')
   @Patch('requests/:id/resolve')
   async resolveRequest(

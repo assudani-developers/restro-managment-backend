@@ -199,6 +199,28 @@ export class TablesService {
     });
   }
 
+  listRequestHistory(branchId: string) {
+    return this.prisma.tableRequest.findMany({
+      where: { branchId, resolvedAt: { not: null } },
+      include: { table: { select: { id: true, number: true, name: true } } },
+      orderBy: { resolvedAt: 'desc' },
+      take: 50,
+    });
+  }
+
+  async acceptRequest(branchId: string, id: string, userId: string) {
+    const request = await this.prisma.tableRequest.findFirst({
+      where: { id, branchId },
+    });
+    if (!request) throw new NotFoundException('Request not found');
+    const updated = await this.prisma.tableRequest.update({
+      where: { id },
+      data: { acceptedAt: request.acceptedAt ?? new Date(), acceptedById: request.acceptedById ?? userId },
+    });
+    this.realtime.emitToBranch(branchId, 'table.updated', { tableId: request.tableId });
+    return updated;
+  }
+
   async resolveRequest(branchId: string, id: string) {
     const request = await this.prisma.tableRequest.findFirst({
       where: { id, branchId },

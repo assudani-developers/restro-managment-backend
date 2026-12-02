@@ -408,4 +408,59 @@ export class PublicMenuService {
     }
     return { ok: true, alreadyRequested: false };
   }
+
+  async lookupLoyalty(rawIdentifier: string) {
+    const identifier = rawIdentifier.trim();
+    if (identifier.length < 3) {
+      throw new BadRequestException('Enter a valid mobile number or email address');
+    }
+    const customer = await this.prisma.customer.findFirst({
+      where: {
+        OR: [
+          { phone: identifier },
+          { email: { equals: identifier, mode: 'insensitive' } },
+        ],
+      },
+      include: {
+        orders: {
+          where: { status: 'PAID' },
+          select: { id: true, orderNumber: true, totalAmount: true, createdAt: true },
+          orderBy: { createdAt: 'desc' },
+          take: 10,
+        },
+      },
+    });
+    if (!customer) throw new NotFoundException('No loyalty profile found for this phone or email');
+
+    const points = customer.loyaltyPoints ?? 0;
+    const tier = points >= 2000 ? 'PLATINUM' : points >= 500 ? 'GOLD' : 'SILVER';
+    const totalSpent = customer.orders.reduce((s, o) => s + Number(o.totalAmount), 0);
+
+    return {
+      id: customer.id,
+      name: customer.name ?? 'Valued Guest',
+      phone: customer.phone,
+      email: customer.email,
+      loyaltyPoints: points,
+      tier,
+      visitCount: customer.orders.length,
+      totalSpent: Math.round(totalSpent * 100) / 100,
+      marketingOptOut: customer.marketingOptOut,
+      recentOrders: customer.orders.map((o) => ({
+        id: o.id,
+        orderNumber: o.orderNumber,
+        totalAmount: Number(o.totalAmount),
+        createdAt: o.createdAt,
+      })),
+    };
+  }
+
+  async updateLoyaltyConsent(customerId: string, marketingOptOut: boolean) {
+    if (!customerId) throw new BadRequestException('Missing customerId');
+    return this.prisma.customer.update({
+      where: { id: customerId },
+      data: { marketingOptOut },
+      select: { id: true, marketingOptOut: true },
+    });
+  }
 }

@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, UsePipes } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Post, UsePipes } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import {
@@ -70,5 +70,17 @@ export class PublicMenuController {
       qrToken,
       (body as { type: 'WAITER' | 'BILL' }).type,
     );
+  }
+
+  @Throttle({ default: { limit: 15, ttl: 60_000 } })
+  @Post('loyalty/lookup')
+  lookupLoyalty(@Body() body: { identifier?: string }) {
+    return this.publicMenuService.lookupLoyalty(body.identifier ?? '');
+  }
+
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Patch('loyalty/consent')
+  updateLoyaltyConsent(@Body() body: { customerId?: string; marketingOptOut?: boolean }) {
+    return this.publicMenuService.updateLoyaltyConsent(body.customerId ?? '', Boolean(body.marketingOptOut));
   }
 }

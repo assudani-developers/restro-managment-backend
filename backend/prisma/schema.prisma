@@ -1776,9 +1776,11 @@ model TableRequest {
   tableId  String
   table    Table  @relation(fields: [tableId], references: [id], onDelete: Cascade)
 
-  type       TableRequestType
-  createdAt  DateTime         @default(now())
-  resolvedAt DateTime?
+  type         TableRequestType
+  createdAt    DateTime         @default(now())
+  acceptedAt   DateTime?
+  acceptedById String?
+  resolvedAt   DateTime?
 
   @@index([branchId, resolvedAt])
   @@index([tableId, type, resolvedAt])
