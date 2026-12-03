@@ -561,13 +561,31 @@ export class SuperAdminService {
         roles: true,
         branches: { select: { id: true }, take: 1 },
         users: {
-          where: { isActive: true },
+          where: { isActive: true, isSuperAdmin: false },
           include: { role: { select: { name: true, label: true } } },
           orderBy: { createdAt: 'asc' },
         },
       },
     });
     if (!restaurant) throw new NotFoundException('Restaurant not found');
+
+    let slug = restaurant.slug;
+    if (!slug) {
+      const baseSlug =
+        restaurant.name
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-|-$/g, '') || `outlet-${Date.now()}`;
+      const taken = await this.prisma.restaurant.findUnique({
+        where: { slug: baseSlug },
+        select: { id: true },
+      });
+      slug = taken ? `${baseSlug}-${randomBytes(2).toString('hex')}` : baseSlug;
+      await this.prisma.restaurant.update({
+        where: { id: restaurant.id },
+        data: { slug },
+      });
+    }
 
     const firstBranchId = restaurant.branches[0]?.id;
     const roleByName = new Map(restaurant.roles.map((r) => [r.name, r]));
@@ -588,7 +606,7 @@ export class SuperAdminService {
         const roleRow = roleByName.get(rName);
         if (!already && roleRow) {
           const rawPass = randomBytes(4).toString('hex');
-          const subEmail = `${rName.toLowerCase()}@${restaurant.slug}.morix.hms`;
+          const subEmail = `${rName.toLowerCase()}@${slug}.morix.hms`;
           const clash = await this.prisma.user.findFirst({ where: { restaurantId: restaurant.id, email: subEmail } });
           if (!clash) {
             const u = await this.prisma.user.create({
@@ -629,10 +647,10 @@ export class SuperAdminService {
     return {
       restaurantId: restaurant.id,
       restaurantName: restaurant.name,
-      slug: restaurant.slug,
+      slug,
       businessType: restaurant.businessType,
       plan: restaurant.plan,
-      subdomainUrl: `https://${restaurant.slug}.hms.morix.com`,
+      subdomainUrl: `https://${slug}.hms.morix.com`,
       resetPasswords,
       users: entries,
     };
@@ -642,6 +660,7 @@ export class SuperAdminService {
     const q = search?.trim();
     const users = await this.prisma.user.findMany({
       where: {
+        isSuperAdmin: false,
         ...(restaurantId ? { restaurantId } : {}),
         ...(q
           ? {
