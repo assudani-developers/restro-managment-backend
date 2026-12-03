@@ -31,7 +31,7 @@ export class UsersService {
 
   list(restaurantId: string) {
     return this.prisma.user.findMany({
-      where: { restaurantId },
+      where: { restaurantId, isSuperAdmin: false },
       select: SELECT,
       orderBy: { createdAt: 'asc' },
     });
@@ -93,7 +93,7 @@ export class UsersService {
     dto: UpdateStaffDto,
   ) {
     const existing = await this.prisma.user.findFirst({
-      where: { id, restaurantId },
+      where: { id, restaurantId, isSuperAdmin: false },
       include: { role: true },
     });
     if (!existing) {
@@ -177,7 +177,7 @@ export class UsersService {
     }
 
     const existing = await this.prisma.user.findFirst({
-      where: { id, restaurantId },
+      where: { id, restaurantId, isSuperAdmin: false },
       include: { role: true },
     });
     if (!existing) {

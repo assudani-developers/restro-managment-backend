@@ -62,7 +62,7 @@ export class SuperAdminService {
           },
         },
         users: {
-          where: { role: { name: 'OWNER' } },
+          where: { isSuperAdmin: false, role: { name: 'OWNER' } },
           select: {
             id: true,
             name: true,
@@ -344,7 +344,7 @@ export class SuperAdminService {
       orderBy: { createdAt: 'desc' },
       include: {
         users: {
-          where: { role: { name: 'OWNER' } },
+          where: { isSuperAdmin: false, role: { name: 'OWNER' } },
           select: {
             id: true,
             name: true,
@@ -418,7 +418,7 @@ export class SuperAdminService {
         createdAt: true,
         currency: true,
         users: {
-          where: { role: { name: 'OWNER' } },
+          where: { isSuperAdmin: false, role: { name: 'OWNER' } },
           take: 1,
           select: { name: true, email: true, phone: true },
         },
@@ -695,7 +695,7 @@ export class SuperAdminService {
     dto: { name?: string; email?: string; phone?: string | null; password?: string; isActive?: boolean },
   ) {
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
-    if (!user) throw new NotFoundException('User not found');
+    if (!user || user.isSuperAdmin) throw new NotFoundException('User not found');
 
     const nextEmail = dto.email?.trim().toLowerCase();
     if (nextEmail && nextEmail !== user.email) {
@@ -886,7 +886,7 @@ export class SuperAdminService {
     },
   ) {
     const owner = await this.prisma.user.findFirst({
-      where: { restaurantId, role: { name: 'OWNER' } },
+      where: { restaurantId, isSuperAdmin: false, role: { name: 'OWNER' } },
     });
     if (!owner) throw new NotFoundException('Owner user not found for this restaurant');
 
