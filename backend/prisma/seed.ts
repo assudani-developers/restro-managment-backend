@@ -134,7 +134,7 @@ async function main() {
     create: { id: 'demo-floor', branchId: branch.id, name: 'Ground Floor' },
   });
 
-  for (let i = 1; i <= 8; i++) {
+  for (let i = 1; i <= 15; i++) {
     await prisma.table.upsert({
       where: { floorId_number: { floorId: floor.id, number: String(i) } },
       update: {},
@@ -143,8 +143,8 @@ async function main() {
         number: String(i),
         name: `Table ${i}`,
         capacity: i % 3 === 0 ? 6 : 4,
-        posX: ((i - 1) % 4) * 120 + 20,
-        posY: Math.floor((i - 1) / 4) * 120 + 20,
+        posX: ((i - 1) % 5) * 100 + 20,
+        posY: Math.floor((i - 1) / 5) * 100 + 20,
       },
     });
   }

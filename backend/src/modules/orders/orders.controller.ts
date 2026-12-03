@@ -172,6 +172,13 @@ function assertMayAdjust(user: SessionUser, adj: BillPreviewDto) {
   }
 }
 
+/** Link on the paper receipt; skipped when the app is only reachable on this machine. */
+function feedbackLink(branchId: string): string | null {
+  const origin = process.env.FRONTEND_ORIGIN?.replace(/\/+$/, '');
+  if (!origin || /\/\/(localhost|127\.|0\.0\.0\.0)/.test(origin)) return null;
+  return `${origin}/feedback/${branchId}`;
+}
+
 @ApiTags('orders')
 @Controller('v1/orders')
 export class OrdersController {
@@ -667,6 +674,7 @@ export class OrdersController {
       profile,
       // A bill handed over before payment never pops the till.
       openDrawer: drawer === 'true' && !overrides.isProvisional,
+      feedbackUrl: feedbackLink(branchId),
     });
     // The till's own browser writes these bytes to a printer plugged into it
     // (the only way to reach it when the server is somewhere else).

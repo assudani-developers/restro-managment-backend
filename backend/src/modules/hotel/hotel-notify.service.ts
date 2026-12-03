@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
+import { NotificationsService } from '../../notifications/notifications.service';
 import { WhatsappService } from '../messaging/whatsapp.service';
 import { templateName, templateParams } from '../messaging/whatsapp';
 
@@ -47,6 +48,7 @@ export class HotelNotifyService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly whatsapp: WhatsappService,
+    private readonly staffNotifications: NotificationsService,
   ) {}
 
   async ensureTemplates(branchId: string) {
@@ -139,7 +141,21 @@ export class HotelNotifyService {
             error: 'No messaging provider connected — send manually',
           },
         });
-        if (t.channel === 'WHATSAPP' && (await this.whatsapp.isConfigured(branchId))) {
+        const automatic = t.channel === 'WHATSAPP' && (await this.whatsapp.isConfigured(branchId));
+        if (!automatic) {
+          // Nobody is sending it for us: tell the front desk a message is waiting.
+          try {
+            await this.staffNotifications.notifyByPermission(branchId, 'hotel.frontdesk', {
+              type: 'guest.message',
+              title: 'Guest message to send',
+              body: `${trigger.replace(/_/g, ' ').toLowerCase()} · ${recipient}`,
+              entity: 'GuestMessage',
+            });
+          } catch {
+            // best effort
+          }
+        }
+        if (automatic) {
           // Sent in the background so a slow network never holds up the booking.
           void this.whatsapp
             .send(branchId, recipient, templateName(trigger), templateParams(t.body, vars))

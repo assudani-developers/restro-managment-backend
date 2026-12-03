@@ -50,7 +50,7 @@ describe('ensureMasterAdmin', () => {
     const both = {
       ...env,
       MASTER_ADMIN2_EMAIL: 'secondadmin',
-      MASTER_ADMIN2_PASSWORD: '9413879444',
+      MASTER_ADMIN2_PASSWORD: 'TestAdminPass2!',
     };
     expect(await ensureMasterAdmin(prisma, both, () => {})).toBe('created');
     expect(user.create).toHaveBeenCalledTimes(2);

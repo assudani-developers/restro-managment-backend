@@ -56,13 +56,33 @@ export class NotificationsService {
     permissionKey: string,
     payload: NotifyPayload,
   ) {
+    // Owners reach every branch of their restaurant without a branch link
+    // (see BranchAccessService), so they are picked up here too; otherwise
+    // an owner's bell stays empty.
+    const branch = await this.prisma.branch.findUnique({
+      where: { id: branchId },
+      select: { restaurantId: true },
+    });
     const recipients = await this.prisma.user.findMany({
       where: {
         isActive: true,
-        branches: { some: { branchId } },
-        role: {
-          permissions: { some: { permission: { key: permissionKey } } },
-        },
+        isSuperAdmin: false,
+        OR: [
+          {
+            branches: { some: { branchId } },
+            role: {
+              permissions: { some: { permission: { key: permissionKey } } },
+            },
+          },
+          ...(branch
+            ? [
+                {
+                  restaurantId: branch.restaurantId,
+                  role: { isSystem: true, name: 'OWNER' },
+                },
+              ]
+            : []),
+        ],
       },
       select: { id: true },
     });

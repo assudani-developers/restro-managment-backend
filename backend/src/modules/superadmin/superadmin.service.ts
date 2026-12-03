@@ -306,7 +306,7 @@ export class SuperAdminService {
         },
       });
 
-      const count = dto.tableCount ?? 0;
+      const count = dto.tableCount ?? 15;
       for (let i = 1; i <= count; i++) {
         const row = Math.floor((i - 1) / 4);
         const col = (i - 1) % 4;
@@ -824,7 +824,7 @@ export class SuperAdminService {
         },
       });
 
-      for (let i = 1; i <= 6; i++) {
+      for (let i = 1; i <= 15; i++) {
         await tx.table.create({
           data: {
             floorId: floor.id,
@@ -832,8 +832,8 @@ export class SuperAdminService {
             name: `Table ${i}`,
             capacity: 4,
             shape: 'SQUARE',
-            posX: 30 + (i - 1) * 70,
-            posY: 40,
+            posX: 30 + ((i - 1) % 5) * 90,
+            posY: 30 + Math.floor((i - 1) / 5) * 90,
           },
         });
       }

@@ -118,7 +118,10 @@ export function buildReceiptEscPosJob({
   profile = resolveProfile(),
   timeZone,
   locale,
+  feedbackUrl,
 }: {
+  /** Printed as a QR under the thank-you line on a paid receipt. */
+  feedbackUrl?: string | null;
   restaurantName: string;
   branch: {
     name: string;
@@ -254,6 +257,10 @@ export function buildReceiptEscPosJob({
       : 'Thank you! Visit again.',
     { align: 'center' },
   );
+  if (feedbackUrl && !order.isProvisional) {
+    w.text('Rate your visit - scan', { align: 'center' });
+    w.qr(feedbackUrl, 4);
+  }
   return {
     buffer: w.finish({ drawer: openDrawer }),
     unsupportedChars: [...w.unsupported],
