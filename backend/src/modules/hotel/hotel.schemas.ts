@@ -9,6 +9,7 @@ export const roomCategorySchema = z.object({
   name: z.string().trim().min(1).max(80),
   code: z.string().trim().min(1).max(12).toUpperCase(),
   bedType: z.enum(['SINGLE', 'DOUBLE', 'TWIN', 'KING', 'SUITE']).default('DOUBLE'),
+  isAc: z.boolean().default(true),
   baseRate: money,
   extraGuestRate: money.default(0),
   maxAdults: z.coerce.number().int().min(1).max(12).default(2),
@@ -36,11 +37,13 @@ export const roomSchema = z.object({
   number: z.string().trim().min(1).max(12),
   categoryId: z.string().min(1),
   floorLabel: z.string().trim().max(40).optional().nullable(),
+  isAc: z.boolean().default(true),
   notes: z.string().max(400).optional().nullable(),
 });
 export const roomBulkSchema = z.object({
   categoryId: z.string().min(1),
   floorLabel: z.string().trim().max(40).optional().nullable(),
+  isAc: z.boolean().default(true),
   numbers: z.array(z.string().trim().min(1).max(12)).min(1).max(200),
 });
 export const roomUpdateSchema = roomSchema.partial().extend({ isActive: z.boolean().optional() });

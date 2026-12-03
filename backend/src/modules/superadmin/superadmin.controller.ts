@@ -7,6 +7,7 @@ import {
   Param,
   Patch,
   Post,
+  Query,
   Res,
   UseGuards,
 } from '@nestjs/common';
@@ -244,6 +245,26 @@ export class SuperAdminController {
   ) {
     this.assertSuperAdmin(user);
     return this.superAdminService.getCredentialsBundle(id, Boolean(body?.resetPasswords));
+  }
+
+  @Get('users')
+  listAllUsers(
+    @CurrentUser() user: SessionUser,
+    @Query('search') search?: string,
+    @Query('restaurantId') restaurantId?: string,
+  ) {
+    this.assertSuperAdmin(user);
+    return this.superAdminService.listAllUsers(search, restaurantId);
+  }
+
+  @Patch('users/:id/credentials')
+  updateUserCredentials(
+    @CurrentUser() user: SessionUser,
+    @Param('id') id: string,
+    @Body() body: { name?: string; email?: string; phone?: string | null; password?: string; isActive?: boolean },
+  ) {
+    this.assertSuperAdmin(user);
+    return this.superAdminService.updateUserCredentials(id, body);
   }
 }
 

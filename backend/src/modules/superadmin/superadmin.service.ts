@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { randomBytes } from 'node:crypto';
 import * as bcrypt from 'bcrypt';
@@ -636,6 +636,80 @@ export class SuperAdminService {
       resetPasswords,
       users: entries,
     };
+  }
+
+  async listAllUsers(search?: string, restaurantId?: string) {
+    const q = search?.trim();
+    const users = await this.prisma.user.findMany({
+      where: {
+        ...(restaurantId ? { restaurantId } : {}),
+        ...(q
+          ? {
+              OR: [
+                { name: { contains: q, mode: 'insensitive' } },
+                { email: { contains: q, mode: 'insensitive' } },
+                { phone: { contains: q, mode: 'insensitive' } },
+                { restaurant: { name: { contains: q, mode: 'insensitive' } } },
+                { role: { label: { contains: q, mode: 'insensitive' } } },
+              ],
+            }
+          : {}),
+      },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        phone: true,
+        isActive: true,
+        createdAt: true,
+        role: { select: { id: true, name: true, label: true } },
+        restaurant: { select: { id: true, name: true, slug: true, businessType: true } },
+      },
+      orderBy: [{ restaurant: { name: 'asc' } }, { createdAt: 'asc' }],
+      take: 1000,
+    });
+    return users;
+  }
+
+  async updateUserCredentials(
+    userId: string,
+    dto: { name?: string; email?: string; phone?: string | null; password?: string; isActive?: boolean },
+  ) {
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user) throw new NotFoundException('User not found');
+
+    const nextEmail = dto.email?.trim().toLowerCase();
+    if (nextEmail && nextEmail !== user.email) {
+      const clash = await this.prisma.user.findFirst({
+        where: { restaurantId: user.restaurantId, email: nextEmail, id: { not: userId } },
+      });
+      if (clash) throw new ConflictException('That email/login ID is already used in this outlet');
+    }
+
+    if (dto.password && dto.password.trim().length < 6) {
+      throw new BadRequestException('Password must be at least 6 characters');
+    }
+
+    const updated = await this.prisma.user.update({
+      where: { id: userId },
+      data: {
+        ...(dto.name?.trim() ? { name: dto.name.trim() } : {}),
+        ...(nextEmail ? { email: nextEmail } : {}),
+        ...(dto.phone !== undefined ? { phone: dto.phone?.trim() || null } : {}),
+        ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {}),
+        ...(dto.password?.trim() ? { passwordHash: await bcrypt.hash(dto.password.trim(), 12) } : {}),
+      },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        phone: true,
+        isActive: true,
+        role: { select: { name: true, label: true } },
+        restaurant: { select: { id: true, name: true, slug: true } },
+      },
+    });
+    return updated;
   }
 
   // In-memory or persisted platform config
