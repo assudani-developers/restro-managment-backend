@@ -18,6 +18,7 @@ export interface ReportResult {
 }
 
 export const REPORT_CATALOG = [
+  { key: 'admin-flash', title: 'Admin Flash Report', group: 'Hotel & Executive' },
   { key: 'sales-daily', title: 'Daily sales', group: 'Sales' },
   { key: 'sales-by-item', title: 'Sales by item', group: 'Sales' },
   { key: 'sales-by-category', title: 'Sales by category', group: 'Sales' },
@@ -46,6 +47,7 @@ export const REPORT_CATALOG = [
 // dashboard.sales.view permission on top of reports.access, so granting
 // reports.access (e.g. to an inventory manager) never leaks sales figures.
 export const SALES_REPORT_KEYS: ReadonlySet<string> = new Set([
+  'admin-flash',
   'sales-daily',
   'sales-by-item',
   'sales-by-category',
@@ -622,6 +624,100 @@ export class ReportsService {
         );
       }
 
+      case 'admin-flash': {
+        const [
+          rooms,
+          checkIns,
+          checkOuts,
+          ordersAgg,
+          folioCharges,
+          folioPayments,
+          poolAgg,
+          activityAgg,
+        ] = await Promise.all([
+          this.prisma.room.groupBy({
+            by: ['status'],
+            where: { branchId },
+            _count: true,
+          }),
+          this.prisma.booking.count({
+            where: { branchId, checkedInAt: { gte: from, lte: to } },
+          }),
+          this.prisma.booking.count({
+            where: { branchId, checkedOutAt: { gte: from, lte: to } },
+          }),
+          this.prisma.order.aggregate({
+            where: { branchId, status: 'PAID', createdAt: { gte: from, lte: to } },
+            _count: true,
+            _sum: { totalAmount: true, taxAmount: true, discountAmount: true },
+          }),
+          this.prisma.folioEntry.aggregate({
+            where: {
+              booking: { branchId },
+              createdAt: { gte: from, lte: to },
+              type: { in: ['ROOM', 'MEAL_PLAN', 'EXTRA', 'TAX', 'POOL', 'EVENT'] },
+            },
+            _sum: { amount: true },
+          }),
+          this.prisma.folioEntry.groupBy({
+            by: ['method'],
+            where: {
+              booking: { branchId },
+              createdAt: { gte: from, lte: to },
+              type: 'PAYMENT',
+            },
+            _sum: { amount: true },
+          }),
+          this.prisma.poolPass.aggregate({
+            where: {
+              branchId,
+              createdAt: { gte: from, lte: to },
+              status: { not: 'CANCELLED' },
+              paymentMethod: { in: ['CASH', 'UPI', 'CARD'] },
+            },
+            _sum: { amount: true },
+          }),
+          this.prisma.activityBooking.aggregate({
+            where: {
+              branchId,
+              createdAt: { gte: from, lte: to },
+              status: { not: 'CANCELLED' },
+              paymentMethod: { in: ['CASH', 'UPI', 'CARD'] },
+            },
+            _sum: { totalAmount: true },
+          }),
+        ]);
+
+        const roomMap = new Map(rooms.map((r) => [r.status, r._count]));
+        const totalRooms = rooms.reduce((s, r) => s + r._count, 0);
+        const occupiedNow = roomMap.get('OCCUPIED') ?? 0;
+        const availableNow = roomMap.get('AVAILABLE') ?? 0;
+        const dirtyNow = (roomMap.get('DIRTY') ?? 0) + (roomMap.get('INSPECTION') ?? 0);
+        const maintNow = roomMap.get('MAINTENANCE') ?? 0;
+        const occPct = totalRooms > 0 ? round2((occupiedNow / totalRooms) * 100) : 0;
+
+        const fbRevenue = round2(Number(ordersAgg._sum?.totalAmount ?? 0));
+        const fbGst = round2(Number(ordersAgg._sum?.taxAmount ?? 0));
+        const roomBilled = round2(Number(folioCharges._sum.amount ?? 0));
+        const poolRev = round2(Number(poolAgg._sum.amount ?? 0));
+        const actRev = round2(Number(activityAgg._sum.totalAmount ?? 0));
+        const folioCollected = round2(
+          folioPayments.reduce((s, p) => s + Number(p._sum.amount ?? 0), 0),
+        );
+
+        const rows: CsvValue[][] = [
+          ['Total Rooms', totalRooms, `${occupiedNow} Occupied (${occPct}%) · ${availableNow} Vacant`],
+          ['Housekeeping / Maintenance', dirtyNow + maintNow, `${dirtyNow} Dirty/Inspection · ${maintNow} Maintenance`],
+          ['Check-Ins (Period)', checkIns, 'Guests checked into rooms'],
+          ['Check-Outs (Period)', checkOuts, 'Guests checked out'],
+          ['Room & Hotel Charges Billed', roomBilled, 'Room, Meal Plan, Extras & Stay GST'],
+          ['Hotel Folio Collections', folioCollected, folioPayments.map((p) => `${p.method ?? 'OTHER'}: ${round2(Number(p._sum.amount ?? 0))}`).join(' | ') || 'No payments'],
+          ['Restaurant / F&B Sales (Paid)', fbRevenue, `${ordersAgg._count} orders · GST: ${fbGst}`],
+          ['Pool & Resort Activities (Direct)', round2(poolRev + actRev), `Pool: ${poolRev} · Spa/Activities: ${actRev}`],
+          ['Gross Revenue Summary', round2(roomBilled + fbRevenue + poolRev + actRev), 'Combined Room + F&B + Resort'],
+        ];
+        return out(['Metric', 'Value', 'Breakdown'], rows);
+      }
       default: {
         // inventory-valuation (a point-in-time report; the range is ignored)
         const ing = await this.prisma.ingredient.findMany({
