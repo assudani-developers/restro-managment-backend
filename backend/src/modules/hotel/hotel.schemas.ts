@@ -198,6 +198,33 @@ export const poolPassSchema = z.object({
   paymentMethod: z.enum(['CASH', 'UPI', 'CARD', 'FOLIO', 'INCLUDED']),
 });
 
+export const resortActivitySchema = z.object({
+  name: z.string().trim().min(1).max(100),
+  category: z.enum(['SPA', 'ADVENTURE', 'CABANA', 'TRANSFER', 'WELLNESS', 'OTHER']),
+  durationMin: z.coerce.number().int().min(10).max(1440).default(60),
+  capacityPerSlot: z.coerce.number().int().min(1).max(200).default(4),
+  price: money,
+  taxRatePercent: z.coerce.number().min(0).max(40).default(18),
+  isActive: z.boolean().default(true),
+});
+export const resortActivityUpdateSchema = resortActivitySchema.partial();
+
+export const activityBookingSchema = z.object({
+  activityId: z.string().min(1),
+  guestType: z.enum(['HOTEL_GUEST', 'VISITOR']),
+  bookingCode: z.string().max(40).optional().nullable(),
+  guestName: z.string().trim().min(1).max(120),
+  guestPhone: z.string().max(20).optional().nullable(),
+  sessionDate: isoDate,
+  timeSlot: hhmm.default('10:00'),
+  participants: z.coerce.number().int().min(1).max(50).default(1),
+  paymentMethod: z.enum(['FOLIO', 'CASH', 'UPI', 'CARD', 'INCLUDED']),
+  notes: z.string().max(500).optional().nullable(),
+});
+export const activityBookingStatusSchema = z.object({
+  status: z.enum(['BOOKED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED']),
+});
+
 export const templateSchema = z.object({
   trigger: z.string().min(1).max(40),
   channel: z.enum(['WHATSAPP', 'SMS', 'EMAIL']),

@@ -382,6 +382,44 @@ export class HotelController {
     await this.ok(u, b);
     return this.resort.setPassStatus(b, id, dto.status);
   }
+
+  // ---------------------------------------------- resort activities & spa
+  @Auth('hotel.pool')
+  @Get('activities')
+  async activities(@CurrentUser() u: SessionUser, @Query('branchId') b: string) {
+    await this.ok(u, b);
+    return this.resort.listActivities(b);
+  }
+  @Auth('hotel.pool')
+  @Post('activities')
+  async createActivity(@CurrentUser() u: SessionUser, @Query('branchId') b: string, @body(S.resortActivitySchema) dto: z.infer<typeof S.resortActivitySchema>) {
+    await this.ok(u, b);
+    return this.resort.createActivity(b, dto);
+  }
+  @Auth('hotel.pool')
+  @Patch('activities/:id')
+  async updateActivity(@CurrentUser() u: SessionUser, @Query('branchId') b: string, @Param('id') id: string, @body(S.resortActivityUpdateSchema) dto: z.infer<typeof S.resortActivityUpdateSchema>) {
+    await this.ok(u, b);
+    return this.resort.updateActivity(b, id, dto);
+  }
+  @Auth('hotel.pool')
+  @Get('activity-bookings')
+  async activityBookings(@CurrentUser() u: SessionUser, @Query('branchId') b: string, @Query('date') date?: string) {
+    await this.ok(u, b);
+    return this.resort.listActivityBookings(b, date);
+  }
+  @Auth('hotel.pool')
+  @Post('activity-bookings')
+  async createActivityBooking(@CurrentUser() u: SessionUser, @Query('branchId') b: string, @body(S.activityBookingSchema) dto: z.infer<typeof S.activityBookingSchema>) {
+    await this.ok(u, b);
+    return this.resort.createActivityBooking(b, u.id, dto);
+  }
+  @Auth('hotel.pool')
+  @Patch('activity-bookings/:id')
+  async activityBookingStatus(@CurrentUser() u: SessionUser, @Query('branchId') b: string, @Param('id') id: string, @body(S.activityBookingStatusSchema) dto: z.infer<typeof S.activityBookingStatusSchema>) {
+    await this.ok(u, b);
+    return this.resort.setActivityBookingStatus(b, id, dto);
+  }
 }
 
 // Unauthenticated guest endpoints — reachable only by opaque tokens.

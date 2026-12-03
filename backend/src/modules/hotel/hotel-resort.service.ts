@@ -5,7 +5,16 @@ import type { z } from 'zod';
 import { round2 } from '../../common/money';
 import { PrismaService } from '../../prisma/prisma.service';
 import { HotelService } from './hotel.service';
-import type { eventPaymentSchema, eventSchema, poolPassSchema, venueSchema } from './hotel.schemas';
+import type {
+  activityBookingSchema,
+  activityBookingStatusSchema,
+  eventPaymentSchema,
+  eventSchema,
+  poolPassSchema,
+  resortActivitySchema,
+  resortActivityUpdateSchema,
+  venueSchema,
+} from './hotel.schemas';
 
 type EventDto = z.infer<typeof eventSchema>;
 type ServiceLine = { name: string; amount: number };
@@ -219,6 +228,138 @@ export class HotelResortService {
       data: { status, ...(status === 'CHECKED_IN' ? { checkedInAt: new Date() } : {}) },
     });
     if (!r.count) throw new NotFoundException('Pass not found');
+    return { ok: true };
+  }
+
+  // ------------------------------------------------ resort activities & spa
+  async listActivities(branchId: string) {
+    const rows = await this.prisma.resortActivity.findMany({
+      where: { branchId },
+      orderBy: [{ category: 'asc' }, { name: 'asc' }],
+    });
+    return rows.map((a) => ({
+      ...a,
+      price: Number(a.price),
+      taxRatePercent: Number(a.taxRatePercent),
+    }));
+  }
+
+  async createActivity(branchId: string, dto: z.infer<typeof resortActivitySchema>) {
+    const row = await this.prisma.resortActivity.create({
+      data: { branchId, ...dto },
+    });
+    return { ...row, price: Number(row.price), taxRatePercent: Number(row.taxRatePercent) };
+  }
+
+  async updateActivity(
+    branchId: string,
+    id: string,
+    dto: z.infer<typeof resortActivityUpdateSchema>,
+  ) {
+    const r = await this.prisma.resortActivity.updateMany({
+      where: { id, branchId },
+      data: dto,
+    });
+    if (!r.count) throw new NotFoundException('Activity not found');
+    return { ok: true };
+  }
+
+  async listActivityBookings(branchId: string, date?: string) {
+    const rows = await this.prisma.activityBooking.findMany({
+      where: {
+        branchId,
+        ...(date ? { sessionDate: dateOnly(date) } : {}),
+      },
+      include: {
+        activity: { select: { id: true, name: true, category: true, durationMin: true } },
+        booking: { select: { code: true, room: { select: { number: true } } } },
+      },
+      orderBy: [{ sessionDate: 'desc' }, { timeSlot: 'asc' }],
+      take: 200,
+    });
+    return rows.map((r) => ({
+      ...r,
+      sessionDate: r.sessionDate.toISOString().slice(0, 10),
+      amount: Number(r.amount),
+      taxAmount: Number(r.taxAmount),
+      totalAmount: Number(r.totalAmount),
+    }));
+  }
+
+  async createActivityBooking(
+    branchId: string,
+    userId: string,
+    dto: z.infer<typeof activityBookingSchema>,
+  ) {
+    const activity = await this.prisma.resortActivity.findFirst({
+      where: { id: dto.activityId, branchId, isActive: true },
+    });
+    if (!activity) throw new NotFoundException('Resort activity not found or inactive');
+
+    let bookingId: string | null = null;
+    if (dto.guestType === 'HOTEL_GUEST') {
+      if (!dto.bookingCode) throw new BadRequestException('Enter the guest booking ID');
+      const bk = await this.prisma.booking.findFirst({
+        where: { branchId, code: dto.bookingCode.trim().toUpperCase(), status: 'CHECKED_IN' },
+      });
+      if (!bk) throw new BadRequestException('No checked-in guest with that booking ID');
+      bookingId = bk.id;
+    } else if (dto.paymentMethod === 'FOLIO' || dto.paymentMethod === 'INCLUDED') {
+      throw new BadRequestException('Outside visitors must pay by cash, UPI or card');
+    }
+
+    const base = dto.paymentMethod === 'INCLUDED' ? 0 : round2(Number(activity.price) * dto.participants);
+    const tax = dto.paymentMethod === 'INCLUDED' ? 0 : round2((base * Number(activity.taxRatePercent)) / 100);
+    const total = round2(base + tax);
+
+    const created = await this.prisma.activityBooking.create({
+      data: {
+        branchId,
+        activityId: activity.id,
+        code: `ACT-${randomBytes(4).toString('hex').toUpperCase()}`,
+        guestType: dto.guestType,
+        bookingId,
+        guestName: dto.guestName,
+        guestPhone: dto.guestPhone ?? null,
+        sessionDate: dateOnly(dto.sessionDate),
+        timeSlot: dto.timeSlot,
+        participants: dto.participants,
+        amount: base,
+        taxAmount: tax,
+        totalAmount: total,
+        paymentMethod: dto.paymentMethod,
+        notes: dto.notes ?? null,
+      },
+    });
+
+    if (bookingId && dto.paymentMethod === 'FOLIO' && total > 0) {
+      await this.hotel.addCharge(branchId, bookingId, userId, {
+        type: 'EXTRA',
+        description: `${activity.name} (${created.code}) × ${dto.participants}`,
+        amount: total,
+        quantity: 1,
+      });
+    }
+
+    return {
+      ...created,
+      sessionDate: created.sessionDate.toISOString().slice(0, 10),
+      amount: Number(created.amount),
+      taxAmount: Number(created.taxAmount),
+      totalAmount: Number(created.totalAmount),
+    };
+  }
+
+  async setActivityBookingStatus(
+    branchId: string,
+    id: string,
+    dto: z.infer<typeof activityBookingStatusSchema>,
+  ) {
+    const r = await this.prisma.activityBooking.updateMany({
+      where: { id, branchId },
+      data: { status: dto.status },
+    });
+    if (!r.count) throw new NotFoundException('Activity booking not found');
     return { ok: true };
   }
 }

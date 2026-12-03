@@ -235,5 +235,15 @@ export class SuperAdminController {
     this.assertSuperAdmin(user);
     return this.superAdminService.deleteRestaurant(id);
   }
+
+  @Post('restaurants/:id/credentials-bundle')
+  credentialsBundle(
+    @CurrentUser() user: SessionUser,
+    @Param('id') id: string,
+    @Body() body: { resetPasswords?: boolean },
+  ) {
+    this.assertSuperAdmin(user);
+    return this.superAdminService.getCredentialsBundle(id, Boolean(body?.resetPasswords));
+  }
 }
 

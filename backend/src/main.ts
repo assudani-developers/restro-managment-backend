@@ -102,6 +102,8 @@ async function bootstrap() {
   );
   process.env.JWT_SECRET = resolveJwtSecret();
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  app.set('trust proxy', 1);
+  app.enableShutdownHooks();
 
   app.use(
     helmet({
@@ -115,6 +117,8 @@ async function bootstrap() {
     [
       process.env.FRONTEND_ORIGIN,
       process.env.CORS_ORIGIN,
+      'https://hms.morix.com',
+      'https://hms.morihix.com',
       'https://restro.piyushassudani.in',
       'https://restro-managment.vercel.app',
       'http://localhost:1995',

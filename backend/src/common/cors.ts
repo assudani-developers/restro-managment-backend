@@ -4,6 +4,10 @@ export function isAllowedOrigin(origin: string, allowed: Set<string>): boolean {
     const { hostname } = new URL(origin);
     return (
       hostname === 'localhost' ||
+      hostname === 'morix.com' ||
+      hostname.endsWith('.morix.com') ||
+      hostname === 'morihix.com' ||
+      hostname.endsWith('.morihix.com') ||
       hostname === 'piyushassudani.in' ||
       hostname.endsWith('.piyushassudani.in')
     );

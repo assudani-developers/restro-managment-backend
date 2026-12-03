@@ -221,6 +221,7 @@ export class SuperAdminService {
       // Create all default roles for this restaurant so staff/billing/kitchen roles work out of the box
       const permByKey = new Map(allPermissions.map((p) => [p.key, p.id]));
       let ownerRoleId = '';
+      const roleIds = new Map<string, string>();
       for (const roleName of STAFF_ROLES) {
         const keys = DEFAULT_ROLE_PERMISSIONS[roleName];
         const roleLabel =
@@ -244,6 +245,7 @@ export class SuperAdminService {
             },
           },
         });
+        roleIds.set(roleName, createdRole.id);
         if (roleName === 'OWNER') ownerRoleId = createdRole.id;
       }
 
@@ -259,6 +261,42 @@ export class SuperAdminService {
           branches: { create: { branchId: branch.id } },
         },
       });
+
+      // Auto-create role-wise sub-logins so the outlet can be shared & used immediately
+      const resolvedModules =
+        dto.enabledModules ?? [...DEFAULT_MODULES_BY_BUSINESS[dto.businessType ?? 'RESTAURANT']];
+      const hasHotel =
+        dto.businessType === 'HOTEL' ||
+        dto.businessType === 'RESORT' ||
+        dto.businessType === 'CHAIN' ||
+        resolvedModules.includes('rooms');
+      const subRoles = hasHotel
+        ? (['RECEPTIONIST', 'WAITER', 'KITCHEN', 'CASHIER', 'HOUSEKEEPING'] as const)
+        : (['WAITER', 'KITCHEN', 'CASHIER'] as const);
+      const subLogins: { role: string; label: string; email: string; password: string }[] = [];
+      for (const rName of subRoles) {
+        const rId = roleIds.get(rName);
+        if (!rId) continue;
+        const rawPass = randomBytes(4).toString('hex');
+        const subEmail = `${rName.toLowerCase()}@${slug}.morix.hms`;
+        const subHash = await bcrypt.hash(rawPass, 12);
+        await tx.user.create({
+          data: {
+            restaurantId: restaurant.id,
+            roleId: rId,
+            name: `${restaurantName} ${rName.charAt(0) + rName.slice(1).toLowerCase()}`,
+            email: subEmail,
+            passwordHash: subHash,
+            branches: { create: { branchId: branch.id } },
+          },
+        });
+        subLogins.push({
+          role: rName,
+          label: rName === 'CASHIER' ? 'Cashier / Billing' : rName.charAt(0) + rName.slice(1).toLowerCase(),
+          email: subEmail,
+          password: rawPass,
+        });
+      }
 
       // Create Floor & Tables for ready-to-run operations
       const floor = await tx.floor.create({
@@ -288,12 +326,15 @@ export class SuperAdminService {
       return {
         restaurantId: restaurant.id,
         restaurantName: restaurant.name,
+        slug: restaurant.slug,
+        businessType: restaurant.businessType,
         branchId: branch.id,
         ownerId: owner.id,
         ownerEmail: owner.email,
         ownerPhone: owner.phone,
         tableCount: count,
         stationsCount: stations.length,
+        subLogins,
       };
     });
   }
@@ -511,6 +552,90 @@ export class SuperAdminService {
 
     await this.prisma.restaurant.delete({ where: { id } });
     return { ok: true, deletedId: id };
+  }
+
+  async getCredentialsBundle(id: string, resetPasswords = false) {
+    const restaurant = await this.prisma.restaurant.findUnique({
+      where: { id },
+      include: {
+        roles: true,
+        branches: { select: { id: true }, take: 1 },
+        users: {
+          where: { isActive: true },
+          include: { role: { select: { name: true, label: true } } },
+          orderBy: { createdAt: 'asc' },
+        },
+      },
+    });
+    if (!restaurant) throw new NotFoundException('Restaurant not found');
+
+    const firstBranchId = restaurant.branches[0]?.id;
+    const roleByName = new Map(restaurant.roles.map((r) => [r.name, r]));
+    const hasHotel =
+      restaurant.businessType === 'HOTEL' ||
+      restaurant.businessType === 'RESORT' ||
+      restaurant.businessType === 'CHAIN' ||
+      restaurant.enabledModules.includes('rooms');
+
+    const entries: { role: string; label: string; name: string; email: string; password?: string }[] = [];
+
+    if (resetPasswords && firstBranchId) {
+      const expected = hasHotel
+        ? ['RECEPTIONIST', 'WAITER', 'KITCHEN', 'CASHIER', 'HOUSEKEEPING']
+        : ['WAITER', 'KITCHEN', 'CASHIER'];
+      for (const rName of expected) {
+        const already = restaurant.users.some((u) => u.role?.name === rName);
+        const roleRow = roleByName.get(rName);
+        if (!already && roleRow) {
+          const rawPass = randomBytes(4).toString('hex');
+          const subEmail = `${rName.toLowerCase()}@${restaurant.slug}.morix.hms`;
+          const clash = await this.prisma.user.findFirst({ where: { restaurantId: restaurant.id, email: subEmail } });
+          if (!clash) {
+            const u = await this.prisma.user.create({
+              data: {
+                restaurantId: restaurant.id,
+                roleId: roleRow.id,
+                name: `${restaurant.name} ${roleRow.label}`,
+                email: subEmail,
+                passwordHash: await bcrypt.hash(rawPass, 12),
+                branches: { create: { branchId: firstBranchId } },
+              },
+              include: { role: { select: { name: true, label: true } } },
+            });
+            restaurant.users.push(u);
+          }
+        }
+      }
+    }
+
+    for (const u of restaurant.users) {
+      let plainPassword: string | undefined;
+      if (resetPasswords) {
+        plainPassword = randomBytes(4).toString('hex');
+        await this.prisma.user.update({
+          where: { id: u.id },
+          data: { passwordHash: await bcrypt.hash(plainPassword, 12) },
+        });
+      }
+      entries.push({
+        role: u.role?.name ?? 'STAFF',
+        label: u.role?.label ?? 'Staff',
+        name: u.name,
+        email: u.email ?? '',
+        ...(plainPassword ? { password: plainPassword } : {}),
+      });
+    }
+
+    return {
+      restaurantId: restaurant.id,
+      restaurantName: restaurant.name,
+      slug: restaurant.slug,
+      businessType: restaurant.businessType,
+      plan: restaurant.plan,
+      subdomainUrl: `https://${restaurant.slug}.hms.morix.com`,
+      resetPasswords,
+      users: entries,
+    };
   }
 
   // In-memory or persisted platform config
