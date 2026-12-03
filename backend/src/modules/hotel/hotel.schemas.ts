@@ -89,6 +89,11 @@ export const checkInSchema = z.object({
   guestIdNumber: z.string().max(40).optional().nullable(),
 });
 
+export const swapRoomSchema = z.object({
+  newRoomId: z.string().min(1),
+  reason: z.string().max(200).optional(),
+});
+
 export const folioChargeSchema = z.object({
   type: z.enum(['EXTRA', 'ROOM_SERVICE', 'RESTAURANT', 'POOL', 'EVENT', 'DISCOUNT']),
   description: z.string().trim().min(1).max(160),

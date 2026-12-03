@@ -228,6 +228,18 @@ export class HotelController {
     return this.hotel.checkOut(b, id, u.id, dto.allowDue);
   }
   @Auth('hotel.frontdesk')
+  @Post('bookings/:id/swap-room')
+  async swapRoom(@CurrentUser() u: SessionUser, @Query('branchId') b: string, @Param('id') id: string, @body(S.swapRoomSchema) dto: z.infer<typeof S.swapRoomSchema>) {
+    await this.ok(u, b);
+    return this.hotel.swapRoom(b, id, u.id, dto);
+  }
+  @Auth('hotel.frontdesk')
+  @Get('guests/lookup')
+  async guestLookup(@CurrentUser() u: SessionUser, @Query('branchId') b: string, @Query('q') q = '') {
+    await this.ok(u, b);
+    return this.hotel.lookupGuest(b, q);
+  }
+  @Auth('hotel.frontdesk')
   @Post('bookings/:id/cancel')
   async cancel(@CurrentUser() u: SessionUser, @Query('branchId') b: string, @Param('id') id: string, @body(S.cancelSchema) dto: { reason: string }) {
     await this.ok(u, b);

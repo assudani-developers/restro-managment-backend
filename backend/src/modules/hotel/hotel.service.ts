@@ -795,6 +795,90 @@ export class HotelService {
     return this.getBooking(branchId, id);
   }
 
+  async lookupGuest(branchId: string, q: string) {
+    const term = q.trim();
+    if (term.length < 3) return [];
+    const rows = await this.prisma.booking.findMany({
+      where: {
+        branchId,
+        OR: [
+          { guestPhone: { contains: term, mode: 'insensitive' } },
+          { guestName: { contains: term, mode: 'insensitive' } },
+          { guestIdNumber: { contains: term, mode: 'insensitive' } },
+        ],
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 30,
+      select: {
+        guestName: true,
+        guestPhone: true,
+        guestEmail: true,
+        guestAddress: true,
+        guestIdType: true,
+        guestIdNumber: true,
+      },
+    });
+    const byKey = new Map<
+      string,
+      {
+        guestName: string;
+        guestPhone: string | null;
+        guestEmail: string | null;
+        guestAddress: string | null;
+        guestIdType: string | null;
+        guestIdNumber: string | null;
+        staysCount: number;
+      }
+    >();
+    for (const r of rows) {
+      const k = (r.guestPhone?.trim() || r.guestName.trim()).toLowerCase();
+      const prev = byKey.get(k);
+      if (prev) {
+        prev.staysCount += 1;
+      } else {
+        byKey.set(k, { ...r, staysCount: 1 });
+      }
+    }
+    return [...byKey.values()].slice(0, 6);
+  }
+
+  async swapRoom(branchId: string, id: string, userId: string, dto: { newRoomId: string; reason?: string }) {
+    const b = await this.prisma.booking.findFirst({ where: { id, branchId }, include: { room: true } });
+    if (!b) throw new NotFoundException('Booking not found');
+    if (b.status !== 'CHECKED_IN') throw new BadRequestException('Only checked-in guests can swap rooms');
+    if (b.roomId === dto.newRoomId) throw new BadRequestException('Guest is already in that room');
+
+    const free = await this.freeRooms(branchId, null, isoDay(b.checkIn), isoDay(b.checkOut), b.id);
+    const nextRoom = free.find((r) => r.id === dto.newRoomId);
+    if (!nextRoom) throw new ConflictException('Selected room is not available for the remaining stay');
+    if (nextRoom.status !== 'AVAILABLE') {
+      throw new BadRequestException(`Room ${nextRoom.number} is ${nextRoom.status.toLowerCase()} — clean it first`);
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.booking.update({
+        where: { id },
+        data: { roomId: nextRoom.id, categoryId: nextRoom.categoryId },
+      });
+      if (b.room) {
+        await this.setRoomStatus(tx, b.room.id, b.room.status, 'DIRTY', `Room shifted to ${nextRoom.number}`, userId);
+      }
+      await this.setRoomStatus(tx, nextRoom.id, nextRoom.status, 'OCCUPIED', `Shifted from ${b.room?.number ?? 'unassigned'} (${b.code})`, userId);
+      await tx.folioEntry.create({
+        data: {
+          bookingId: id,
+          type: 'EXTRA',
+          description: `Room shifted: ${b.room?.number ?? '—'} → ${nextRoom.number}${dto.reason ? ` (${dto.reason})` : ''}`,
+          amount: 0,
+          quantity: 1,
+          byUserId: userId,
+        },
+      });
+    });
+    this.emit(branchId, 'rooms');
+    return this.getBooking(branchId, id);
+  }
+
   async cancel(branchId: string, id: string, userId: string, reason: string) {
     const b = await this.prisma.booking.findFirst({ where: { id, branchId }, include: { folio: true } });
     if (!b) throw new NotFoundException('Booking not found');
