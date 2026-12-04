@@ -270,6 +270,12 @@ export class HotelController {
     await this.hotel.notifyBooking(b, id, dto.trigger as never);
     return this.hotel.getBooking(b, id);
   }
+  @Auth('hotel.frontdesk')
+  @Delete('bookings/:id')
+  async deleteBooking(@CurrentUser() u: SessionUser, @Query('branchId') b: string, @Param('id') id: string) {
+    await this.ok(u, b);
+    return this.hotel.deleteBooking(b, id);
+  }
 
   // ---------------------------------------------------------------- room service & room menu
   @Auth('orders.create')

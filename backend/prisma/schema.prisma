@@ -1380,6 +1380,7 @@ model Order {
   subtotal              Decimal @default(0) @db.Decimal(12, 2)
   discountAmount        Decimal @default(0) @db.Decimal(12, 2)
   taxAmount             Decimal @default(0) @db.Decimal(12, 2) // informational breakup only — see ARCHITECTURE.md inclusive-pricing note
+  taxLabelOverride      String?
   tipAmount             Decimal @default(0) @db.Decimal(12, 2)
   loyaltyPointsRedeemed Int     @default(0)
   loyaltyDiscountAmount Decimal @default(0) @db.Decimal(12, 2)

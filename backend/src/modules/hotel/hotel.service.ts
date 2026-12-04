@@ -96,7 +96,11 @@ export class HotelService {
   }
 
   guestLink(token: string) {
-    const origin = (process.env.FRONTEND_ORIGIN ?? process.env.CORS_ORIGIN ?? 'http://localhost:3000')
+    const origin = (
+      process.env.FRONTEND_ORIGIN ??
+      process.env.CORS_ORIGIN ??
+      'https://restro-managment.vercel.app'
+    )
       .split(',')[0]
       .trim()
       .replace(/\/$/, '');
@@ -1186,6 +1190,31 @@ export class HotelService {
         totalCollected: round2(mixTotal),
       },
     };
+  }
+
+  async deleteBooking(branchId: string, id: string) {
+    const booking = await this.prisma.booking.findFirst({
+      where: { id, branchId },
+    });
+    if (!booking) throw new NotFoundException('Booking not found');
+    await this.prisma.$transaction(async (tx) => {
+      if (booking.status === 'CHECKED_IN' && booking.roomId) {
+        await tx.room.update({
+          where: { id: booking.roomId },
+          data: { status: 'AVAILABLE' },
+        });
+      }
+      await tx.order.updateMany({
+        where: { bookingId: id },
+        data: { bookingId: null, folioPostedAt: null },
+      });
+      await tx.folioEntry.deleteMany({ where: { bookingId: id } });
+      await tx.guestNotificationLog.deleteMany({ where: { bookingId: id } });
+      await tx.poolPass.deleteMany({ where: { bookingId: id } });
+      await tx.activityBooking.deleteMany({ where: { bookingId: id } });
+      await tx.booking.delete({ where: { id } });
+    });
+    return { ok: true };
   }
 
   /** Charge types counted as revenue on the folio. */

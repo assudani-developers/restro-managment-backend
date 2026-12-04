@@ -1314,16 +1314,27 @@ export class OrdersService {
       where: { id: branchId },
       include: { restaurant: true },
     });
+    const taxMode = branch.taxMode;
     const hasTaxOverride = adj.taxRateOverride !== undefined;
-    const lines = order.items.map((item) =>
-      priceLine({
+    const lines = order.items.map((item) => {
+      const currentUnit = Number(item.lineTotal) / item.quantity;
+      const effectiveUnit = hasTaxOverride
+        ? taxMode === 'EXCLUSIVE'
+          ? toEffectiveInclusiveUnitPrice(
+              round2(currentUnit / (1 + Number(item.taxRateSnapshot) / 100)),
+              adj.taxRateOverride!,
+              'EXCLUSIVE',
+            )
+          : currentUnit
+        : currentUnit;
+      return priceLine({
         quantity: item.quantity,
-        unitPriceInclusive: Number(item.lineTotal) / item.quantity,
+        unitPriceInclusive: effectiveUnit,
         taxRatePercent: hasTaxOverride
           ? adj.taxRateOverride!
           : Number(item.taxRateSnapshot),
-      }),
-    );
+      });
+    });
     // Coupon / happy-hour discount, worked out on the bill's own subtotal and
     // added to any manual discount. A bad coupon code throws here, before
     // anything is charged.
@@ -1447,7 +1458,8 @@ export class OrdersService {
         amountPaid: view.amountPaid,
         balanceDue: view.balanceDue,
         isProvisional: open,
-        taxLabel: adj.taxLabelOverride || order.branch.taxLabel,
+        taxLabel:
+          adj.taxLabelOverride || order.taxLabelOverride || order.branch.taxLabel,
       },
     };
   }
@@ -1649,10 +1661,12 @@ export class OrdersService {
               ...(effectiveCustomerId && !order.customerId
                 ? { customerId: effectiveCustomerId }
                 : {}),
+              subtotal: bill.subtotal,
               discountAmount: bill.discountAmount,
               discountType: entry?.type ?? null,
               discountValue: entry?.value ?? null,
               taxAmount: bill.taxAmount,
+              taxLabelOverride: dto.taxLabelOverride ?? null,
               couponCode: auto.couponCode ?? null,
               promotionName: auto.promotionName ?? null,
               loyaltyPointsRedeemed: actualPointsRedeemed,
