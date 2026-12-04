@@ -2469,14 +2469,7 @@ export class OrdersService {
       }
     }
     const order = kot.order;
-    if (order.status !== 'OPEN') {
-      throw new ConflictException('This order is no longer open');
-    }
-    if (order.payments.length > 0) {
-      throw new BadRequestException(
-        'This order already has a payment - refund it instead of rejecting a ticket',
-      );
-    }
+    const isSettledOrder = order.status !== 'OPEN' || order.payments.length > 0;
 
     const otherLive = order.kots.some(
       (k) => k.id !== kotId && !['CANCELLED', 'REJECTED'].includes(k.status),
@@ -2507,6 +2500,12 @@ export class OrdersService {
         where: { kotId },
         data: { status: 'CANCELLED' },
       });
+
+      // If the order is already paid/closed, only dismiss this KDS ticket from
+      // the kitchen board without modifying or cancelling the paid order.
+      if (isSettledOrder) {
+        return;
+      }
 
       if (!otherLive) {
         const flipped = await tx.order.updateMany({
@@ -2543,13 +2542,15 @@ export class OrdersService {
       orderId: order.id,
       status: 'REJECTED',
     });
-    this.emitOrderWithdrawn(
-      branchId,
-      order.id,
-      otherLive ? null : order.tableId,
-    );
-    if (otherLive) {
-      this.realtime.emitToBranch(branchId, 'order.updated', { id: order.id });
+    if (!isSettledOrder) {
+      this.emitOrderWithdrawn(
+        branchId,
+        order.id,
+        otherLive ? null : order.tableId,
+      );
+      if (otherLive) {
+        this.realtime.emitToBranch(branchId, 'order.updated', { id: order.id });
+      }
     }
     await this.audit.record({
       userId,
