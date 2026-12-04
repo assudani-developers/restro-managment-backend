@@ -94,6 +94,8 @@ export function buildReceiptHtml({
     taxMode: TaxMode;
     taxLabel: string | null;
     taxId: string | null;
+    upiVpa?: string | null;
+    upiPayeeName?: string | null;
   };
   currency: string;
   order: ReceiptOrder;
@@ -117,11 +119,7 @@ export function buildReceiptHtml({
         .join('');
       return `
         <tr>
-          <td>${esc(item.nameSnapshot)}${modifierLines}${
-            Number(item.taxRateSnapshot) > 0
-              ? `<div class="sub">${esc(taxLabel)} @ ${item.taxRateSnapshot}%</div>`
-              : ''
-          }</td>
+          <td>${esc(item.nameSnapshot)}${modifierLines}</td>
           <td class="num">${item.quantity}</td>
           <td class="num">${money(item.unitPriceSnapshot)}</td>
           <td class="num">${money(item.lineTotal)}</td>
@@ -225,6 +223,8 @@ export function buildReceiptHtml({
   .grand td { font-weight: 700; font-size: 13px; border-top: 1px solid #111; padding-top: 3px; }
   .vf { text-align: center; font-size: 11px; }
   .vf svg { display: block; margin: 4px auto; }
+  .upi { text-align: center; font-size: 11px; margin: 4px 0; }
+  .upi svg { display: block; margin: 4px auto; }
   .footer { text-align: center; margin-top: 6px; font-size: 11px; }
   @page { size: 80mm auto; margin: 0; }
   @media print {
@@ -272,6 +272,26 @@ export function buildReceiptHtml({
     ${
       order.verifactu && !order.isProvisional
         ? `<hr class="rule"><div class="vf"><strong>Factura simplificada ${esc(order.verifactu.invoiceNumber)}</strong><div>${esc(order.verifactu.heading)}</div>${qrSvg(order.verifactu.url, '35mm')}<div>${esc(order.verifactu.legend)}</div><strong>${esc(order.verifactu.short)}</strong></div>`
+        : ''
+    }
+    ${
+      branch.upiVpa &&
+      (order.balanceDue !== undefined ? order.balanceDue : order.totalAmount) > 0
+        ? (() => {
+            const qrAmount =
+              order.balanceDue !== undefined && order.balanceDue > 0
+                ? order.balanceDue
+                : order.totalAmount;
+            const upiParams = new URLSearchParams({
+              pa: branch.upiVpa.trim(),
+              pn: (branch.upiPayeeName || restaurantName).trim(),
+              am: Number(qrAmount).toFixed(2),
+              cu: 'INR',
+              tn: `Bill #${order.orderNumber}`,
+            });
+            const upiUri = `upi://pay?${upiParams.toString()}`;
+            return `<hr class="rule"><div class="upi"><strong>Scan &amp; Pay ${esc(money(qrAmount))}</strong>${qrSvg(upiUri, '32mm')}<div class="muted">UPI: ${esc(branch.upiVpa)}</div></div>`;
+          })()
         : ''
     }
     <hr class="rule">

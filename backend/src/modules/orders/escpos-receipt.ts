@@ -132,6 +132,8 @@ export function buildReceiptEscPosJob({
     taxMode: TaxMode;
     taxLabel: string | null;
     taxId: string | null;
+    upiVpa?: string | null;
+    upiPayeeName?: string | null;
   };
   currency: string;
   order: EscposReceiptOrder;
@@ -154,6 +156,27 @@ export function buildReceiptEscPosJob({
   if (taxIdValue) {
     w.text(`${taxIdLabel}: ${taxIdValue}`, { align: 'center' });
   }
+  if (
+    branch.upiVpa &&
+    (order.balanceDue !== undefined ? order.balanceDue : order.totalAmount) > 0
+  ) {
+    const qrAmount =
+      order.balanceDue !== undefined && order.balanceDue > 0
+        ? order.balanceDue
+        : order.totalAmount;
+    const upiParams = new URLSearchParams({
+      pa: branch.upiVpa.trim(),
+      pn: (branch.upiPayeeName || restaurantName).trim(),
+      am: Number(qrAmount).toFixed(2),
+      cu: 'INR',
+      tn: `Bill #${order.orderNumber}`,
+    });
+    w.rule();
+    w.text(`Scan & Pay ${money(qrAmount)}`, { align: 'center', bold: true });
+    w.qr(`upi://pay?${upiParams.toString()}`, 5);
+    w.text(`UPI: ${branch.upiVpa}`, { align: 'center' });
+  }
+
   w.rule();
   w.text(stamp(order.createdAt, { timeZone, locale }));
   w.text(`Order: #${order.orderNumber} - ${order.type.replace('_', ' ')}`);
@@ -173,9 +196,6 @@ export function buildReceiptEscPosJob({
       money(item.lineTotal),
       { indent: 2 },
     );
-    if (Number(item.taxRateSnapshot) > 0) {
-      w.text(`  ${taxLabel} @ ${item.taxRateSnapshot}%`);
-    }
   }
   w.rule();
 
@@ -248,6 +268,27 @@ export function buildReceiptEscPosJob({
     w.qr(order.verifactu.url);
     w.text(order.verifactu.legend, { align: 'center' });
     w.text(order.verifactu.short, { align: 'center', bold: true });
+  }
+
+  if (
+    branch.upiVpa &&
+    (order.balanceDue !== undefined ? order.balanceDue : order.totalAmount) > 0
+  ) {
+    const qrAmount =
+      order.balanceDue !== undefined && order.balanceDue > 0
+        ? order.balanceDue
+        : order.totalAmount;
+    const upiParams = new URLSearchParams({
+      pa: branch.upiVpa.trim(),
+      pn: (branch.upiPayeeName || restaurantName).trim(),
+      am: Number(qrAmount).toFixed(2),
+      cu: 'INR',
+      tn: `Bill #${order.orderNumber}`,
+    });
+    w.rule();
+    w.text(`Scan & Pay ${money(qrAmount)}`, { align: 'center', bold: true });
+    w.qr(`upi://pay?${upiParams.toString()}`, 5);
+    w.text(`UPI: ${branch.upiVpa}`, { align: 'center' });
   }
 
   w.rule();

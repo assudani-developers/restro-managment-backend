@@ -475,6 +475,9 @@ export class OrdersController {
         taxMode: order.branch.taxMode,
         taxLabel: overrides.taxLabel ?? order.branch.taxLabel,
         taxId: order.branch.taxId,
+        upiVpa: order.branch.restaurant.upiVpa,
+        upiPayeeName:
+          order.branch.restaurant.upiPayeeName || order.branch.restaurant.name,
       },
       order: {
         ...toEscposOrder(order, overrides),
@@ -665,6 +668,9 @@ export class OrdersController {
         taxMode: order.branch.taxMode,
         taxLabel: overrides.taxLabel ?? order.branch.taxLabel,
         taxId: order.branch.taxId,
+        upiVpa: order.branch.restaurant.upiVpa,
+        upiPayeeName:
+          order.branch.restaurant.upiPayeeName || order.branch.restaurant.name,
       },
       order: {
         ...toEscposOrder(order, overrides),
