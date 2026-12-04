@@ -70,7 +70,7 @@ export class HotelResortService {
     const sameDay = await this.prisma.eventBooking.findMany({
       where: {
         branchId, venueId: dto.venueId, eventDate: dateOnly(dto.eventDate),
-        status: { in: ['QUOTED', 'CONFIRMED'] },
+        status: { in: ['QUOTED', 'CONFIRMED', 'COMPLETED'] },
         ...(excludeId ? { id: { not: excludeId } } : {}),
       },
     });
@@ -99,6 +99,9 @@ export class HotelResortService {
   }
 
   async createEvent(branchId: string, dto: EventDto) {
+    if (dto.status !== 'CANCELLED' && toMin(dto.endTime) <= toMin(dto.startTime) && dto.endTime !== '00:00') {
+      throw new BadRequestException('End time must be after start time');
+    }
     const venue = dto.status === 'ENQUIRY' || dto.status === 'CANCELLED'
       ? await this.prisma.venue.findFirst({ where: { id: dto.venueId, branchId } })
       : await this.assertSlotFree(branchId, dto);
