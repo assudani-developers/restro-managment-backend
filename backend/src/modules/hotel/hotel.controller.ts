@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Put, Query, Res } from '@nestjs/common';
+import { Body, Controller, Delete, ForbiddenException, Get, Param, Patch, Post, Put, Query, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import { ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
@@ -274,6 +274,9 @@ export class HotelController {
   @Delete('bookings/:id')
   async deleteBooking(@CurrentUser() u: SessionUser, @Query('branchId') b: string, @Param('id') id: string) {
     await this.ok(u, b);
+    if (!u.isSuperAdmin && u.roleName !== 'OWNER') {
+      throw new ForbiddenException('Only the owner can delete bookings');
+    }
     return this.hotel.deleteBooking(b, id);
   }
 
@@ -384,6 +387,9 @@ export class HotelController {
   @Delete('events/:id')
   async deleteEvent(@CurrentUser() u: SessionUser, @Query('branchId') b: string, @Param('id') id: string) {
     await this.ok(u, b);
+    if (!u.isSuperAdmin && u.roleName !== 'OWNER') {
+      throw new ForbiddenException('Only the owner can delete events');
+    }
     return this.hotel.deleteEvent(b, id);
   }
 
@@ -410,6 +416,9 @@ export class HotelController {
   @Delete('pool/:id')
   async deletePoolPass(@CurrentUser() u: SessionUser, @Query('branchId') b: string, @Param('id') id: string) {
     await this.ok(u, b);
+    if (!u.isSuperAdmin && u.roleName !== 'OWNER') {
+      throw new ForbiddenException('Only the owner can delete pool entries');
+    }
     return this.hotel.deletePoolPass(b, id);
   }
 
@@ -454,6 +463,9 @@ export class HotelController {
   @Delete('activity-bookings/:id')
   async deleteActivityBooking(@CurrentUser() u: SessionUser, @Query('branchId') b: string, @Param('id') id: string) {
     await this.ok(u, b);
+    if (!u.isSuperAdmin && u.roleName !== 'OWNER') {
+      throw new ForbiddenException('Only the owner can delete activity entries');
+    }
     return this.hotel.deleteActivityBooking(b, id);
   }
 }

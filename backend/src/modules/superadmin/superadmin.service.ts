@@ -650,7 +650,7 @@ export class SuperAdminService {
       slug,
       businessType: restaurant.businessType,
       plan: restaurant.plan,
-      subdomainUrl: `https://${slug}.hms.morix.com`,
+      subdomainUrl: `https://${slug}.hms.morihix.com`,
       resetPasswords,
       users: entries,
     };

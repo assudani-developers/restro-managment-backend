@@ -99,7 +99,7 @@ export class HotelService {
     const origin = (
       process.env.FRONTEND_ORIGIN ??
       process.env.CORS_ORIGIN ??
-      'https://restro-managment.vercel.app'
+      'https://hms.morihix.com'
     )
       .split(',')[0]
       .trim()
