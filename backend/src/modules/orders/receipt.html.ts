@@ -275,8 +275,7 @@ export function buildReceiptHtml({
         : ''
     }
     ${
-      branch.upiVpa &&
-      (order.balanceDue !== undefined ? order.balanceDue : order.totalAmount) > 0
+      branch.upiVpa && order.totalAmount > 0
         ? (() => {
             const qrAmount =
               order.balanceDue !== undefined && order.balanceDue > 0

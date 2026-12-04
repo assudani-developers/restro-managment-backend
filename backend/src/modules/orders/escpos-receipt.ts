@@ -156,10 +156,7 @@ export function buildReceiptEscPosJob({
   if (taxIdValue) {
     w.text(`${taxIdLabel}: ${taxIdValue}`, { align: 'center' });
   }
-  if (
-    branch.upiVpa &&
-    (order.balanceDue !== undefined ? order.balanceDue : order.totalAmount) > 0
-  ) {
+  if (branch.upiVpa && order.totalAmount > 0) {
     const qrAmount =
       order.balanceDue !== undefined && order.balanceDue > 0
         ? order.balanceDue
@@ -270,10 +267,7 @@ export function buildReceiptEscPosJob({
     w.text(order.verifactu.short, { align: 'center', bold: true });
   }
 
-  if (
-    branch.upiVpa &&
-    (order.balanceDue !== undefined ? order.balanceDue : order.totalAmount) > 0
-  ) {
+  if (branch.upiVpa && order.totalAmount > 0) {
     const qrAmount =
       order.balanceDue !== undefined && order.balanceDue > 0
         ? order.balanceDue
