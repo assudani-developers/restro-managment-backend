@@ -189,6 +189,29 @@ export class TablesController {
     return this.tablesService.rotateQrToken(branchId, id);
   }
 
+  @Auth('tables.view', 'orders.edit')
+  @Post('combine')
+  async combineTables(
+    @CurrentUser() user: SessionUser,
+    @Query('branchId') branchId: string,
+    @Body(new ZodValidationPipe(z.object({ primaryTableId: z.string().min(1), tableIds: z.array(z.string().min(1)).min(1) })))
+    body: { primaryTableId: string; tableIds: string[] },
+  ) {
+    await this.branchAccess.assertAccess(user.restaurantId, branchId, user.id);
+    return this.tablesService.combineTables(branchId, body.primaryTableId, body.tableIds);
+  }
+
+  @Auth('tables.view', 'orders.edit')
+  @Patch(':id/unlink')
+  async unlinkTable(
+    @CurrentUser() user: SessionUser,
+    @Query('branchId') branchId: string,
+    @Param('id') id: string,
+  ) {
+    await this.branchAccess.assertAccess(user.restaurantId, branchId, user.id);
+    return this.tablesService.unlinkTable(branchId, id);
+  }
+
   @Auth('tables.manage')
   @Delete(':id')
   async deleteTable(

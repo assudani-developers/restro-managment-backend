@@ -568,8 +568,9 @@ model Table {
   assignedWaiterId String?
   assignedWaiter   User?   @relation("TableWaiter", fields: [assignedWaiterId], references: [id], onDelete: SetNull)
 
-  notes   String?
-  qrToken String? @unique // opaque token embedded in the table's QR code (Phase 2+)
+  notes          String?
+  qrToken        String? @unique // opaque token embedded in the table's QR code (Phase 2+)
+  combinedWithId String? // primary table id when tables are combined before/during service
 
   orders          Order[]
   reservations    Reservation[]

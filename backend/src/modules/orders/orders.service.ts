@@ -788,7 +788,11 @@ export class OrdersService {
     if (stillOpen === 0) {
       await tx.table.update({
         where: { id: tableId },
-        data: { status: 'AVAILABLE', statusSince: new Date() },
+        data: { status: 'AVAILABLE', combinedWithId: null, statusSince: new Date() },
+      });
+      await tx.table.updateMany({
+        where: { combinedWithId: tableId },
+        data: { status: 'AVAILABLE', combinedWithId: null, statusSince: new Date() },
       });
     }
   }

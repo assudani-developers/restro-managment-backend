@@ -150,11 +150,116 @@ export class TablesService {
       data: {
         status,
         statusSince: new Date(),
+        ...(status !== 'OCCUPIED' ? { combinedWithId: null } : {}),
         ...(assignedWaiterId ? { assignedWaiterId } : {}),
       },
     });
     this.realtime.emitToBranch(branchId, 'table.updated', table);
+
+    // When a primary table is freed/cleared, automatically free all tables combined with it.
+    if (status !== 'OCCUPIED') {
+      const joined = await this.prisma.table.findMany({
+        where: { combinedWithId: id, floor: { branchId } },
+        select: { id: true },
+      });
+      if (joined.length > 0) {
+        await this.prisma.table.updateMany({
+          where: { id: { in: joined.map((j) => j.id) } },
+          data: { status: 'AVAILABLE', combinedWithId: null, statusSince: new Date() },
+        });
+        for (const j of joined) {
+          this.realtime.emitToBranch(branchId, 'table.updated', { id: j.id, status: 'AVAILABLE', combinedWithId: null });
+        }
+      }
+    }
     return table;
+  }
+
+  async combineTables(branchId: string, primaryTableId: string, tableIds: string[]) {
+    const secondaryIds = [...new Set(tableIds.filter((id) => id && id !== primaryTableId))];
+    if (secondaryIds.length === 0) {
+      throw new BadRequestException('Select at least one other table to combine');
+    }
+    const allIds = [primaryTableId, ...secondaryIds];
+    const found = await this.prisma.table.findMany({
+      where: { id: { in: allIds }, floor: { branchId } },
+      select: { id: true, number: true, status: true },
+    });
+    if (found.length !== allIds.length) {
+      throw new BadRequestException('One or more selected tables are invalid for this branch');
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      // Check if any selected tables already have open orders; consolidate onto primaryTableId.
+      const openOrders = await tx.order.findMany({
+        where: { branchId, tableId: { in: allIds }, status: 'OPEN' },
+        include: { payments: { select: { id: true } } },
+        orderBy: { createdAt: 'asc' },
+      });
+      const primaryOrder = openOrders.find((o) => o.tableId === primaryTableId) ?? openOrders[0];
+      if (primaryOrder) {
+        if (primaryOrder.tableId !== primaryTableId) {
+          await tx.order.update({
+            where: { id: primaryOrder.id },
+            data: { tableId: primaryTableId },
+          });
+        }
+        for (const src of openOrders) {
+          if (src.id === primaryOrder.id) continue;
+          if (src.payments.length > 0 || primaryOrder.payments.length > 0) {
+            throw new ConflictException('Cannot merge orders that already have partial payments');
+          }
+          await tx.orderItem.updateMany({ where: { orderId: src.id }, data: { orderId: primaryOrder.id } });
+          await tx.kot.updateMany({ where: { orderId: src.id }, data: { orderId: primaryOrder.id } });
+          const items = await tx.orderItem.findMany({ where: { orderId: primaryOrder.id } });
+          const subtotal = items.reduce((s, i) => s + Number(i.lineTotal), 0);
+          const taxAmount = items.reduce((s, i) => {
+            const rate = Number(i.taxRateSnapshot) || 0;
+            return s + (Number(i.lineTotal) * rate) / (100 + rate);
+          }, 0);
+          await tx.order.update({
+            where: { id: primaryOrder.id },
+            data: { subtotal, taxAmount, totalAmount: subtotal },
+          });
+          await tx.order.update({
+            where: { id: src.id },
+            data: { status: 'CANCELLED', notes: `Combined into order ${primaryOrder.orderNumber}` },
+          });
+        }
+      }
+
+      await tx.table.update({
+        where: { id: primaryTableId },
+        data: { status: 'OCCUPIED', combinedWithId: null, statusSince: new Date() },
+      });
+      await tx.table.updateMany({
+        where: { id: { in: secondaryIds } },
+        data: { status: 'OCCUPIED', combinedWithId: primaryTableId, statusSince: new Date() },
+      });
+    });
+
+    for (const id of allIds) {
+      this.realtime.emitToBranch(branchId, 'table.updated', { id });
+    }
+    this.realtime.emitToBranch(branchId, 'order.updated', { branchId });
+    return { ok: true, primaryTableId, combinedIds: secondaryIds };
+  }
+
+  async unlinkTable(branchId: string, id: string) {
+    await this.assertTableInBranch(branchId, id);
+    const open = await this.prisma.order.findFirst({
+      where: { tableId: id, status: 'OPEN' },
+      select: { id: true },
+    });
+    const updated = await this.prisma.table.update({
+      where: { id },
+      data: {
+        combinedWithId: null,
+        ...(open ? {} : { status: 'AVAILABLE', statusSince: new Date() }),
+      },
+    });
+    this.realtime.emitToBranch(branchId, 'table.updated', updated);
+    return updated;
   }
 
   async deleteTable(branchId: string, id: string) {
