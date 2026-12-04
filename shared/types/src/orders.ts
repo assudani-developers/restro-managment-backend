@@ -189,6 +189,7 @@ const billAdjustmentFields = {
   couponCode: z.string().trim().min(3).max(24).optional(),
   taxRateOverride: z.coerce.number().min(0).max(100).optional(),
   taxLabelOverride: z.string().trim().min(1).max(40).optional(),
+  taxModeOverride: z.enum(['INCLUSIVE', 'EXCLUSIVE']).optional(),
 };
 
 export const billPreviewSchema = z.object({

@@ -114,6 +114,7 @@ type BillOverrides = {
   balanceDue: number;
   isProvisional: boolean;
   taxLabel?: string | null;
+  taxMode?: 'INCLUSIVE' | 'EXCLUSIVE';
 };
 
 function toEscposOrder(
@@ -472,7 +473,7 @@ export class OrdersController {
         phone: order.branch.phone,
         gstNumber: order.branch.gstNumber,
         taxRegime: order.branch.taxRegime,
-        taxMode: order.branch.taxMode,
+        taxMode: overrides.taxMode ?? order.branch.taxMode,
         taxLabel: overrides.taxLabel ?? order.branch.taxLabel,
         taxId: order.branch.taxId,
         upiVpa: order.branch.restaurant.upiVpa,
@@ -665,7 +666,7 @@ export class OrdersController {
         phone: order.branch.phone,
         gstNumber: order.branch.gstNumber,
         taxRegime: order.branch.taxRegime,
-        taxMode: order.branch.taxMode,
+        taxMode: overrides.taxMode ?? order.branch.taxMode,
         taxLabel: overrides.taxLabel ?? order.branch.taxLabel,
         taxId: order.branch.taxId,
         upiVpa: order.branch.restaurant.upiVpa,

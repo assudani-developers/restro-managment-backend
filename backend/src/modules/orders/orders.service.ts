@@ -1275,7 +1275,8 @@ export class OrdersService {
       (adj.tipAmount ?? 0) > 0 ||
       (adj.loyaltyPointsToRedeem ?? 0) > 0 ||
       !!adj.couponCode ||
-      adj.taxRateOverride !== undefined;
+      adj.taxRateOverride !== undefined ||
+      adj.taxModeOverride !== undefined;
 
     if (locked) {
       if (asked) {
@@ -1314,25 +1315,28 @@ export class OrdersService {
       where: { id: branchId },
       include: { restaurant: true },
     });
-    const taxMode = branch.taxMode;
-    const hasTaxOverride = adj.taxRateOverride !== undefined;
+    const effectiveTaxMode = adj.taxModeOverride ?? branch.taxMode;
+    const hasTaxOverride =
+      adj.taxRateOverride !== undefined || adj.taxModeOverride !== undefined;
     const lines = order.items.map((item) => {
       const currentUnit = Number(item.lineTotal) / item.quantity;
+      const taxRate =
+        adj.taxRateOverride !== undefined
+          ? adj.taxRateOverride
+          : Number(item.taxRateSnapshot);
+      const menuUnit =
+        branch.taxMode === 'EXCLUSIVE'
+          ? round2(currentUnit / (1 + Number(item.taxRateSnapshot) / 100))
+          : currentUnit;
       const effectiveUnit = hasTaxOverride
-        ? taxMode === 'EXCLUSIVE'
-          ? toEffectiveInclusiveUnitPrice(
-              round2(currentUnit / (1 + Number(item.taxRateSnapshot) / 100)),
-              adj.taxRateOverride!,
-              'EXCLUSIVE',
-            )
-          : currentUnit
+        ? effectiveTaxMode === 'EXCLUSIVE'
+          ? toEffectiveInclusiveUnitPrice(menuUnit, taxRate, 'EXCLUSIVE')
+          : menuUnit
         : currentUnit;
       return priceLine({
         quantity: item.quantity,
         unitPriceInclusive: effectiveUnit,
-        taxRatePercent: hasTaxOverride
-          ? adj.taxRateOverride!
-          : Number(item.taxRateSnapshot),
+        taxRatePercent: taxRate,
       });
     });
     // Coupon / happy-hour discount, worked out on the bill's own subtotal and
@@ -1460,6 +1464,7 @@ export class OrdersService {
         isProvisional: open,
         taxLabel:
           adj.taxLabelOverride || order.taxLabelOverride || order.branch.taxLabel,
+        taxMode: adj.taxModeOverride ?? order.branch.taxMode,
       },
     };
   }
