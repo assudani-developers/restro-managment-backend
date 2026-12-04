@@ -195,6 +195,9 @@ export class HotelService {
       roomServiceCharge: n(b.roomServiceCharge),
       wifiName: b.wifiName,
       wifiPassword: b.wifiPassword,
+      instagramUrl: b.instagramUrl,
+      whatsappNumber: b.whatsappNumber,
+      facebookUrl: b.facebookUrl,
       poolAdultRate: n(b.poolAdultRate),
       poolChildRate: n(b.poolChildRate),
       poolSlotCapacity: b.poolSlotCapacity,
@@ -660,6 +663,12 @@ export class HotelService {
         if (dto.advance && dto.advance.amount > 0)
           entries.push({ bookingId: created.id, type: 'PAYMENT', description: 'Advance payment', amount: dto.advance.amount, method: dto.advance.method, reference: dto.advance.reference, byUserId: userId });
         await tx.folioEntry.createMany({ data: entries });
+        await this.upsertGuestCustomer(tx, branchId, {
+          name: dto.guestName,
+          phone: dto.guestPhone,
+          email: dto.guestEmail,
+          address: dto.guestAddress,
+        });
         return created;
       },
       { timeout: 15_000 },
@@ -758,6 +767,38 @@ export class HotelService {
     return this.getBooking(branchId, id);
   }
 
+  private async upsertGuestCustomer(
+    tx: Prisma.TransactionClient,
+    branchId: string,
+    guest: { name: string; phone?: string | null; email?: string | null; address?: string | null },
+  ) {
+    const phone = guest.phone?.trim() || null;
+    const email = guest.email?.trim() || null;
+    const name = guest.name.trim();
+    const address = guest.address?.trim() || null;
+    if (!name && !phone && !email) return;
+    const existing = phone
+      ? await tx.customer.findFirst({ where: { branchId, phone } })
+      : email
+        ? await tx.customer.findFirst({ where: { branchId, email } })
+        : null;
+    if (existing) {
+      await tx.customer.update({
+        where: { id: existing.id },
+        data: {
+          name: existing.name || name,
+          phone: existing.phone || phone,
+          email: existing.email || email,
+          address: existing.address || address,
+        },
+      });
+      return;
+    }
+    await tx.customer.create({
+      data: { branchId, name, phone, email, address },
+    });
+  }
+
   async checkIn(branchId: string, id: string, userId: string, dto: z.infer<typeof checkInSchema>) {
     const b = await this.prisma.booking.findFirst({ where: { id, branchId } });
     if (!b) throw new NotFoundException('Booking not found');
@@ -773,6 +814,12 @@ export class HotelService {
         data: { status: 'CHECKED_IN', roomId: room.id, checkedInAt: new Date(), guestIdType: dto.guestIdType, guestIdNumber: dto.guestIdNumber },
       });
       await this.setRoomStatus(tx, room.id, room.status, 'OCCUPIED', `Check-in ${b.code}`, userId);
+      await this.upsertGuestCustomer(tx, branchId, {
+        name: b.guestName,
+        phone: b.guestPhone,
+        email: b.guestEmail,
+        address: b.guestAddress,
+      });
     });
     this.emit(branchId, 'rooms');
     await this.notifyBooking(branchId, id, 'CHECKED_IN');

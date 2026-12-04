@@ -123,6 +123,9 @@ export class HotelPublicService {
         checkOutTime: b.checkOutTime,
         phone: b.phone,
         address: b.address,
+        instagramUrl: b.instagramUrl,
+        whatsappNumber: b.whatsappNumber,
+        facebookUrl: b.facebookUrl,
       },
       // First name only — the QR is physically in the room, but anyone who
       // photographed it must not learn who is staying there.
@@ -225,9 +228,9 @@ export class HotelPublicService {
     }));
   }
 
-  async requestService(qrToken: string, kind: string) {
-    const room = await this.resolveRoom(qrToken);
+  private requestLabel(kind: string) {
     const labels: Record<string, string> = {
+      WAITER: 'called a waiter',
       HOUSEKEEPING: 'needs housekeeping',
       TOWELS: 'needs fresh towels',
       WATER: 'needs drinking water',
@@ -236,6 +239,12 @@ export class HotelPublicService {
     };
     const label = labels[kind];
     if (!label) throw new BadRequestException('Unknown request');
+    return label;
+  }
+
+  async requestService(qrToken: string, kind: string) {
+    const room = await this.resolveRoom(qrToken);
+    const label = this.requestLabel(kind);
     await this.staffNotifications.notifyByPermission(room.branchId, 'hotel.housekeeping', {
       type: 'room.request',
       title: `Room ${room.number} ${label}`,
@@ -244,6 +253,51 @@ export class HotelPublicService {
       entityId: room.id,
     });
     return { ok: true };
+  }
+
+  async requestStayService(guestToken: string, kind: string) {
+    const b = await this.prisma.booking.findUnique({
+      where: { guestToken },
+      include: { room: true },
+    });
+    if (!b) throw new NotFoundException('This link is not valid');
+    if (b.status !== 'CHECKED_IN') {
+      throw new BadRequestException('Room service requests are active after check-in');
+    }
+    const label = this.requestLabel(kind);
+    await this.staffNotifications.notifyByPermission(b.branchId, 'hotel.housekeeping', {
+      type: 'room.request',
+      title: `${b.room ? `Room ${b.room.number}` : b.guestName} ${label}`,
+      body: `Guest: ${b.guestName} · via Guest Stay Link`,
+      entity: b.room ? 'Room' : 'Booking',
+      entityId: b.room?.id ?? b.id,
+    });
+    return { ok: true };
+  }
+
+  async uploadStayDocument(
+    guestToken: string,
+    dto: { guestIdType?: string | null; guestIdNumber?: string | null; documentUrl?: string | null },
+  ) {
+    const b = await this.prisma.booking.findUnique({ where: { guestToken } });
+    if (!b) throw new NotFoundException('This link is not valid');
+    if (b.status === 'CANCELLED' || b.status === 'NO_SHOW') {
+      throw new BadRequestException('Booking is not active');
+    }
+    const updated = await this.prisma.booking.update({
+      where: { id: b.id },
+      data: {
+        ...(dto.guestIdType !== undefined ? { guestIdType: dto.guestIdType || null } : {}),
+        ...(dto.guestIdNumber !== undefined ? { guestIdNumber: dto.guestIdNumber || null } : {}),
+        ...(dto.documentUrl ? { guestIdDocumentUrl: dto.documentUrl } : {}),
+      },
+    });
+    return {
+      ok: true,
+      guestIdType: updated.guestIdType,
+      guestIdNumber: updated.guestIdNumber,
+      guestIdDocumentUrl: updated.guestIdDocumentUrl,
+    };
   }
 
   // ---------------------------------------------------------------- guest portal (secure link)
@@ -275,11 +329,17 @@ export class HotelPublicService {
         longitude: b.branch.longitude,
         wifiName: b.status === 'CHECKED_IN' ? b.branch.wifiName : null,
         wifiPassword: b.status === 'CHECKED_IN' ? b.branch.wifiPassword : null,
+        instagramUrl: b.branch.instagramUrl,
+        whatsappNumber: b.branch.whatsappNumber,
+        facebookUrl: b.branch.facebookUrl,
       },
       booking: {
         code: b.code,
         status: b.status,
         guestName: b.guestName,
+        guestIdType: b.guestIdType,
+        guestIdNumber: b.guestIdNumber,
+        guestIdDocumentUrl: b.guestIdDocumentUrl,
         checkIn: b.checkIn.toISOString().slice(0, 10),
         checkOut: b.checkOut.toISOString().slice(0, 10),
         nights: b.nights,

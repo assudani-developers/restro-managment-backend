@@ -1,4 +1,5 @@
-import { Body, Controller, Delete, ForbiddenException, Get, Param, Patch, Post, Put, Query, Res } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, Param, Patch, Post, Put, Query, Res, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import type { Response } from 'express';
 import { ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
@@ -9,6 +10,7 @@ import { GEOFENCE_PASS_TTL_MS, geofenceCookieName, issueGeofencePass } from '../
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
 import { BranchAccessService } from '../../common/services/branch-access.service';
+import { assertValidImageSignature, imageUploadOptions } from '../../common/upload/image-upload.config';
 import { HotelNotifyService } from './hotel-notify.service';
 import { HotelPublicService } from './hotel-public.service';
 import { HotelResortService } from './hotel-resort.service';
@@ -502,5 +504,30 @@ export class HotelPublicController {
   @Get('stay/:guestToken')
   stay(@Param('guestToken') t: string) {
     return this.pub.stay(t);
+  }
+
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Post('stay/:guestToken/request')
+  stayRequest(@Param('guestToken') t: string, @body(z.object({ kind: z.string().max(30) })) dto: { kind: string }) {
+    return this.pub.requestStayService(t, dto.kind);
+  }
+
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Post('stay/:guestToken/document')
+  @UseInterceptors(FileInterceptor('file', imageUploadOptions))
+  uploadStayDocument(
+    @Param('guestToken') t: string,
+    @UploadedFile() file?: Express.Multer.File,
+    @Body() form?: { guestIdType?: string; guestIdNumber?: string },
+  ) {
+    if (!file && !form?.guestIdNumber) {
+      throw new BadRequestException('Please upload an ID photo or enter your ID number');
+    }
+    if (file) assertValidImageSignature(file.path);
+    return this.pub.uploadStayDocument(t, {
+      guestIdType: form?.guestIdType,
+      guestIdNumber: form?.guestIdNumber,
+      documentUrl: file ? `/api/uploads/${file.filename}` : null,
+    });
   }
 }

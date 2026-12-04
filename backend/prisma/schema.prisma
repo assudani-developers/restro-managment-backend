@@ -176,6 +176,9 @@ model Branch {
   roomServiceCharge Decimal @default(0) @db.Decimal(12, 2)
   wifiName          String?
   wifiPassword      String?
+  instagramUrl      String?
+  whatsappNumber    String?
+  facebookUrl       String?
   poolAdultRate     Decimal @default(300) @db.Decimal(12, 2)
   poolChildRate     Decimal @default(150) @db.Decimal(12, 2)
   poolSlotCapacity  Int     @default(40)
@@ -2530,9 +2533,10 @@ model Booking {
   guestName       String
   guestPhone      String?
   guestEmail      String?
-  guestIdType     String?
-  guestIdNumber   String?
-  guestAddress    String?
+  guestIdType        String?
+  guestIdNumber      String?
+  guestIdDocumentUrl String?
+  guestAddress       String?
   consentMessages Boolean @default(true)
 
   categoryId String

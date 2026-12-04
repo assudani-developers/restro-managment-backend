@@ -1,0 +1,4 @@
+ALTER TABLE "branches" ADD COLUMN IF NOT EXISTS "instagramUrl" TEXT;
+ALTER TABLE "branches" ADD COLUMN IF NOT EXISTS "whatsappNumber" TEXT;
+ALTER TABLE "branches" ADD COLUMN IF NOT EXISTS "facebookUrl" TEXT;
+ALTER TABLE "bookings" ADD COLUMN IF NOT EXISTS "guestIdDocumentUrl" TEXT;

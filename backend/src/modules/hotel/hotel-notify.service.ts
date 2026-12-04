@@ -26,7 +26,7 @@ const DEFAULT_TEMPLATES: Record<NotificationTrigger, string> = {
   PRE_ARRIVAL:
     'Dear {{guestName}}, we look forward to welcoming you on {{checkIn}}. Check-in from {{checkInTime}}. Location & directions: {{link}}',
   CHECKED_IN:
-    'Welcome to {{hotelName}}, {{guestName}}! Room {{room}}. Wi-Fi: {{wifiName}} / {{wifiPassword}}. Your room-service PIN is {{pin}}. Facilities & bill: {{link}}',
+    'Welcome to {{hotelName}}, {{guestName}}! Room {{room}}. Wi-Fi: {{wifiName}} / {{wifiPassword}}. Your room-service PIN is {{pin}}. Call waiter/water, upload ID, view bill & hotel info: {{link}}',
   FOOD_ORDERED:
     'Your order {{orderNumber}} for Room {{room}} is in the kitchen. Amount: {{amount}}.',
   FOLIO_UPDATED:
