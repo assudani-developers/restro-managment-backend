@@ -319,6 +319,21 @@ export class MenuController {
     return this.menuService.bulkAdjustPrices(branchId, body);
   }
 
+  @Auth('menu.manage')
+  @Post('bulk-tax')
+  async bulkUpdateTax(
+    @CurrentUser() user: SessionUser,
+    @Query('branchId') branchId: string,
+    @Body()
+    body: {
+      taxRatePercent: number;
+      categoryId?: string;
+    },
+  ) {
+    await this.branchAccess.assertAccess(user.restaurantId, branchId, user.id);
+    return this.menuService.bulkUpdateTax(branchId, body);
+  }
+
   @Auth('menu.view')
   @Get('health')
   async getMenuHealth(

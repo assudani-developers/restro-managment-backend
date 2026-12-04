@@ -113,6 +113,7 @@ type BillOverrides = {
   amountPaid: number;
   balanceDue: number;
   isProvisional: boolean;
+  taxLabel?: string | null;
 };
 
 function toEscposOrder(
@@ -472,7 +473,7 @@ export class OrdersController {
         gstNumber: order.branch.gstNumber,
         taxRegime: order.branch.taxRegime,
         taxMode: order.branch.taxMode,
-        taxLabel: order.branch.taxLabel,
+        taxLabel: overrides.taxLabel ?? order.branch.taxLabel,
         taxId: order.branch.taxId,
       },
       order: {
@@ -662,7 +663,7 @@ export class OrdersController {
         gstNumber: order.branch.gstNumber,
         taxRegime: order.branch.taxRegime,
         taxMode: order.branch.taxMode,
-        taxLabel: order.branch.taxLabel,
+        taxLabel: overrides.taxLabel ?? order.branch.taxLabel,
         taxId: order.branch.taxId,
       },
       order: {

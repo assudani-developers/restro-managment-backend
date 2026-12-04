@@ -1274,7 +1274,8 @@ export class OrdersService {
       (adj.discountFlat ?? 0) > 0 ||
       (adj.tipAmount ?? 0) > 0 ||
       (adj.loyaltyPointsToRedeem ?? 0) > 0 ||
-      !!adj.couponCode;
+      !!adj.couponCode ||
+      adj.taxRateOverride !== undefined;
 
     if (locked) {
       if (asked) {
@@ -1313,11 +1314,14 @@ export class OrdersService {
       where: { id: branchId },
       include: { restaurant: true },
     });
+    const hasTaxOverride = adj.taxRateOverride !== undefined;
     const lines = order.items.map((item) =>
       priceLine({
         quantity: item.quantity,
         unitPriceInclusive: Number(item.lineTotal) / item.quantity,
-        taxRatePercent: Number(item.taxRateSnapshot),
+        taxRatePercent: hasTaxOverride
+          ? adj.taxRateOverride!
+          : Number(item.taxRateSnapshot),
       }),
     );
     // Coupon / happy-hour discount, worked out on the bill's own subtotal and
@@ -1443,6 +1447,7 @@ export class OrdersService {
         amountPaid: view.amountPaid,
         balanceDue: view.balanceDue,
         isProvisional: open,
+        taxLabel: adj.taxLabelOverride || order.branch.taxLabel,
       },
     };
   }

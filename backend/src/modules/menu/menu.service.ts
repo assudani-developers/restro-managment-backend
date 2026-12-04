@@ -459,4 +459,28 @@ export class MenuService {
 
     return { ...current, ...nextDesign };
   }
+
+  async bulkUpdateTax(
+    branchId: string,
+    dto: { taxRatePercent: number; categoryId?: string },
+  ) {
+    const rate = Number(dto.taxRatePercent);
+    if (!Number.isFinite(rate) || rate < 0 || rate > 100) {
+      throw new BadRequestException(
+        'taxRatePercent must be a number between 0 and 100',
+      );
+    }
+    const where = {
+      branchId,
+      ...(dto.categoryId ? { categoryId: dto.categoryId } : {}),
+    };
+    const [total, res] = await Promise.all([
+      this.prisma.menuItem.count({ where }),
+      this.prisma.menuItem.updateMany({
+        where,
+        data: { taxRatePercent: rate },
+      }),
+    ]);
+    return { updated: res.count, total, taxRatePercent: rate };
+  }
 }

@@ -187,6 +187,8 @@ const billAdjustmentFields = {
   tipAmount: z.coerce.number().min(0).optional(),
   loyaltyPointsToRedeem: z.coerce.number().int().min(0).optional(),
   couponCode: z.string().trim().min(3).max(24).optional(),
+  taxRateOverride: z.coerce.number().min(0).max(100).optional(),
+  taxLabelOverride: z.string().trim().min(1).max(40).optional(),
 };
 
 export const billPreviewSchema = z.object({
