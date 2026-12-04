@@ -1217,6 +1217,27 @@ export class HotelService {
     return { ok: true };
   }
 
+  async deletePoolPass(branchId: string, id: string) {
+    const pass = await this.prisma.poolPass.findFirst({ where: { id, branchId } });
+    if (!pass) throw new NotFoundException('Pool pass not found');
+    await this.prisma.poolPass.delete({ where: { id } });
+    return { ok: true };
+  }
+
+  async deleteActivityBooking(branchId: string, id: string) {
+    const row = await this.prisma.activityBooking.findFirst({ where: { id, branchId } });
+    if (!row) throw new NotFoundException('Activity booking not found');
+    await this.prisma.activityBooking.delete({ where: { id } });
+    return { ok: true };
+  }
+
+  async deleteEvent(branchId: string, id: string) {
+    const row = await this.prisma.eventBooking.findFirst({ where: { id, branchId } });
+    if (!row) throw new NotFoundException('Event not found');
+    await this.prisma.eventBooking.delete({ where: { id } });
+    return { ok: true };
+  }
+
   /** Charge types counted as revenue on the folio. */
   static readonly CHARGE_TYPES = CHARGE_TYPES;
 }

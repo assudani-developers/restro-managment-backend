@@ -380,6 +380,12 @@ export class HotelController {
     await this.ok(u, b);
     return this.resort.addEventPayment(b, id, dto);
   }
+  @Auth('hotel.events')
+  @Delete('events/:id')
+  async deleteEvent(@CurrentUser() u: SessionUser, @Query('branchId') b: string, @Param('id') id: string) {
+    await this.ok(u, b);
+    return this.hotel.deleteEvent(b, id);
+  }
 
   // ---------------------------------------------------------------- pool
   @Auth('hotel.pool')
@@ -399,6 +405,12 @@ export class HotelController {
   async passStatus(@CurrentUser() u: SessionUser, @Query('branchId') b: string, @Param('id') id: string, @body(z.object({ status: z.enum(['CHECKED_IN', 'CANCELLED']) })) dto: { status: 'CHECKED_IN' | 'CANCELLED' }) {
     await this.ok(u, b);
     return this.resort.setPassStatus(b, id, dto.status);
+  }
+  @Auth('hotel.pool')
+  @Delete('pool/:id')
+  async deletePoolPass(@CurrentUser() u: SessionUser, @Query('branchId') b: string, @Param('id') id: string) {
+    await this.ok(u, b);
+    return this.hotel.deletePoolPass(b, id);
   }
 
   // ---------------------------------------------- resort activities & spa
@@ -437,6 +449,12 @@ export class HotelController {
   async activityBookingStatus(@CurrentUser() u: SessionUser, @Query('branchId') b: string, @Param('id') id: string, @body(S.activityBookingStatusSchema) dto: z.infer<typeof S.activityBookingStatusSchema>) {
     await this.ok(u, b);
     return this.resort.setActivityBookingStatus(b, id, dto);
+  }
+  @Auth('hotel.pool')
+  @Delete('activity-bookings/:id')
+  async deleteActivityBooking(@CurrentUser() u: SessionUser, @Query('branchId') b: string, @Param('id') id: string) {
+    await this.ok(u, b);
+    return this.hotel.deleteActivityBooking(b, id);
   }
 }
 
