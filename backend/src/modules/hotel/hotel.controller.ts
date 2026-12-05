@@ -270,6 +270,13 @@ export class HotelController {
     await this.ok(u, b);
     return this.hotel.addCharge(b, id, u.id, dto);
   }
+
+  @Auth('hotel.frontdesk')
+  @Post('bookings/:id/send-menu')
+  async sendMenu(@CurrentUser() u: SessionUser, @Query('branchId') b: string, @Param('id') id: string, @body(S.sendMenuToFolioSchema) dto: z.infer<typeof S.sendMenuToFolioSchema>) {
+    await this.ok(u, b);
+    return this.hotel.sendMenuToFolio(b, id, u.id, dto);
+  }
   @Auth('hotel.payments')
   @Post('bookings/:id/payments')
   async payment(@CurrentUser() u: SessionUser, @Query('branchId') b: string, @Param('id') id: string, @body(S.folioPaymentSchema) dto: z.infer<typeof S.folioPaymentSchema>) {

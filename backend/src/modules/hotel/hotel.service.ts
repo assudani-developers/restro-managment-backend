@@ -27,6 +27,7 @@ import type {
   roomCategorySchema,
   roomSchema,
   roomUpdateSchema,
+  sendMenuToFolioSchema,
 } from './hotel.schemas';
 
 type BookingDto = z.infer<typeof bookingSchema>;
@@ -200,6 +201,11 @@ export class HotelService {
       whatsappNumber: b.whatsappNumber,
       facebookUrl: b.facebookUrl,
       defaultGstPercent: n(b.defaultGstPercent),
+      posTaxRatePercent: b.posTaxRatePercent != null ? n(b.posTaxRatePercent) : null,
+      posTaxLabel: b.posTaxLabel,
+      posRoundMode: b.posRoundMode,
+      roomTaxRatePercent: b.roomTaxRatePercent != null ? n(b.roomTaxRatePercent) : null,
+      roomTaxMode: b.roomTaxMode,
       poolAdultRate: n(b.poolAdultRate),
       poolChildRate: n(b.poolChildRate),
       poolSlotCapacity: b.poolSlotCapacity,
@@ -1006,6 +1012,37 @@ export class HotelService {
     });
     this.emit(branchId, 'folio', { bookingId: id });
     if (dto.type !== 'DISCOUNT') await this.notifyBooking(branchId, id, 'FOLIO_UPDATED');
+    return this.getBooking(branchId, id);
+  }
+
+  async sendMenuToFolio(
+    branchId: string,
+    id: string,
+    userId: string,
+    dto: z.infer<typeof sendMenuToFolioSchema>,
+  ) {
+    const b = await this.prisma.booking.findFirst({ where: { id, branchId } });
+    if (!b) throw new NotFoundException('Booking not found');
+    if (b.status === 'CANCELLED' || b.status === 'NO_SHOW') {
+      throw new BadRequestException('Folio is closed');
+    }
+    const suffix = dto.note?.trim() ? ` (${dto.note.trim()})` : '';
+    await this.prisma.$transaction(
+      dto.items.map((item) =>
+        this.prisma.folioEntry.create({
+          data: {
+            bookingId: id,
+            type: 'ROOM_SERVICE',
+            description: `${item.name}${suffix}`.slice(0, 160),
+            amount: round2(item.price * item.quantity),
+            quantity: item.quantity,
+            byUserId: userId,
+          },
+        }),
+      ),
+    );
+    this.emit(branchId, 'folio', { bookingId: id });
+    await this.notifyBooking(branchId, id, 'FOLIO_UPDATED');
     return this.getBooking(branchId, id);
   }
 

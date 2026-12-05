@@ -106,6 +106,21 @@ export const folioChargeSchema = z.object({
   quantity: z.coerce.number().min(0.01).max(1000).default(1),
 });
 
+export const sendMenuToFolioSchema = z.object({
+  items: z
+    .array(
+      z.object({
+        menuItemId: z.string().min(1).optional(),
+        name: z.string().trim().min(1).max(120),
+        price: money.refine((v) => v > 0, 'Price must be more than 0'),
+        quantity: z.coerce.number().min(0.01).max(1000).default(1),
+      }),
+    )
+    .min(1)
+    .max(100),
+  note: z.string().trim().max(120).optional().nullable(),
+});
+
 export const folioPaymentSchema = z.object({
   amount: money.refine((v) => v > 0, 'Amount must be more than 0'),
   method: z.enum(['UPI', 'CASH', 'CARD', 'BANK_TRANSFER', 'PAYMENT_LINK', 'OTA']),
@@ -144,6 +159,11 @@ export const hotelSettingsSchema = z.object({
   whatsappNumber: z.string().max(30).optional().nullable(),
   facebookUrl: z.string().max(250).optional().nullable(),
   defaultGstPercent: z.coerce.number().min(0).max(40).optional(),
+  posTaxRatePercent: z.coerce.number().min(0).max(100).optional().nullable(),
+  posTaxLabel: z.string().trim().max(80).optional().nullable(),
+  posRoundMode: z.enum(['UP', 'DOWN', 'EXACT']).optional(),
+  roomTaxRatePercent: z.coerce.number().min(0).max(100).optional().nullable(),
+  roomTaxMode: z.enum(['EXCLUSIVE', 'INCLUSIVE']).optional(),
   poolAdultRate: money.optional(),
   poolChildRate: money.optional(),
   poolSlotCapacity: z.coerce.number().int().min(1).max(2000).optional(),

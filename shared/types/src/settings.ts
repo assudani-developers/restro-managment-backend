@@ -65,5 +65,10 @@ export const branchSettingsSchema = z.object({
     .nullable()
     .optional(),
   printerPort: z.number().int().min(1).max(65535).optional(),
+  posTaxRatePercent: z.number().min(0).max(100).nullable().optional(),
+  posTaxLabel: z.string().trim().max(80).nullable().optional(),
+  posRoundMode: z.enum(["UP", "DOWN", "EXACT"]).optional(),
+  roomTaxRatePercent: z.number().min(0).max(100).nullable().optional(),
+  roomTaxMode: z.enum(["EXCLUSIVE", "INCLUSIVE"]).optional(),
 });
 export type BranchSettingsDto = z.infer<typeof branchSettingsSchema>;
