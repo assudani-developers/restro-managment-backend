@@ -600,14 +600,20 @@ export class HotelService {
     const roomTotal = round2(roomRate * nights);
     const mealTotal = round2(mealRate * nights);
     const discount = Math.min(dto.discountAmount ?? 0, roomTotal + mealTotal);
-    const taxRate = n(category.taxRatePercent);
-    const tax = round2(((roomTotal - Math.min(discount, roomTotal)) * taxRate) / 100);
-    const grand = round2(roomTotal + mealTotal + tax - discount);
+    const taxRate = dto.taxRatePercent !== undefined ? dto.taxRatePercent : n(category.taxRatePercent);
+    const taxMode = dto.taxMode ?? 'EXCLUSIVE';
+    const taxableRoom = Math.max(0, roomTotal - Math.min(discount, roomTotal));
+    const tax = taxMode === 'INCLUSIVE'
+      ? round2((taxableRoom * taxRate) / (100 + taxRate))
+      : round2((taxableRoom * taxRate) / 100);
+    const grand = taxMode === 'INCLUSIVE'
+      ? round2(roomTotal + mealTotal - discount)
+      : round2(roomTotal + mealTotal + tax - discount);
     return {
       nights,
       category: { id: category.id, name: category.name },
       mealPlan: plan ? { id: plan.id, code: plan.code, name: plan.name } : null,
-      roomRate, mealRate, roomTotal, mealTotal, discount, taxRatePercent: taxRate, tax, grandTotal: grand,
+      roomRate, mealRate, roomTotal, mealTotal, discount, taxRatePercent: taxRate, taxMode, tax, grandTotal: grand,
     };
   }
 
@@ -684,8 +690,9 @@ export class HotelService {
             createdById: userId,
           },
         });
+        const roomCharge = q.taxMode === 'INCLUSIVE' && q.tax > 0 ? round2(q.roomTotal - q.tax) : q.roomTotal;
         const entries: Prisma.FolioEntryCreateManyInput[] = [
-          { bookingId: created.id, type: 'ROOM', description: `Room rent – ${q.category.name} (${q.nights} night${q.nights > 1 ? 's' : ''} × ₹${q.roomRate})`, amount: q.roomTotal, quantity: q.nights, byUserId: userId },
+          { bookingId: created.id, type: 'ROOM', description: `Room rent – ${q.category.name} (${q.nights} night${q.nights > 1 ? 's' : ''} × ₹${q.roomRate})`, amount: roomCharge, quantity: q.nights, byUserId: userId },
         ];
         if (q.mealTotal > 0)
           entries.push({ bookingId: created.id, type: 'MEAL_PLAN', description: `${q.mealPlan!.code} meal plan – ${dto.adults + dto.children} guest(s) × ${q.nights} night(s)`, amount: q.mealTotal, quantity: q.nights, byUserId: userId });

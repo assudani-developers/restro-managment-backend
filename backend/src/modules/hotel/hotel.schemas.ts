@@ -61,6 +61,8 @@ export const quoteSchema = z.object({
   adults: z.coerce.number().int().min(1).max(12).default(2),
   children: z.coerce.number().int().min(0).max(12).default(0),
   discountAmount: money.default(0),
+  taxRatePercent: z.coerce.number().min(0).max(40).optional(),
+  taxMode: z.enum(['EXCLUSIVE', 'INCLUSIVE']).optional(),
 });
 
 export const bookingSchema = quoteSchema.extend({
