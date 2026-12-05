@@ -72,6 +72,17 @@ export class HotelController {
     return r;
   }
 
+  @Auth('hotel.setup')
+  @Post('settings/apply-gst')
+  async applyGst(
+    @CurrentUser() u: SessionUser,
+    @Query('branchId') b: string,
+    @body(S.applyGstSchema) dto: z.infer<typeof S.applyGstSchema>,
+  ) {
+    await this.ok(u, b);
+    return this.hotel.applyBranchGst(b, dto);
+  }
+
   // ---------------------------------------------------------------- categories / meal plans / rooms
   @Auth()
   @Get('categories')

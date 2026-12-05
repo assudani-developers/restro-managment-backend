@@ -15,6 +15,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { RealtimeGateway } from '../../realtime/realtime.gateway';
 import { HotelNotifyService, type NotificationTrigger } from './hotel-notify.service';
 import type {
+  applyGstSchema,
   bookingSchema,
   checkInSchema,
   folioChargeSchema,
@@ -198,6 +199,7 @@ export class HotelService {
       instagramUrl: b.instagramUrl,
       whatsappNumber: b.whatsappNumber,
       facebookUrl: b.facebookUrl,
+      defaultGstPercent: n(b.defaultGstPercent),
       poolAdultRate: n(b.poolAdultRate),
       poolChildRate: n(b.poolChildRate),
       poolSlotCapacity: b.poolSlotCapacity,
@@ -228,6 +230,37 @@ export class HotelService {
     ]);
     this.realtime.emitToRestaurant(b.restaurantId, 'hotel.settings', { branchId });
     return this.getSettings(branchId);
+  }
+
+  async applyBranchGst(branchId: string, dto: z.infer<typeof applyGstSchema>) {
+    const b = await this.branchContext(branchId);
+    const rate = dto.gstPercent;
+    const result = await this.prisma.$transaction(async (tx) => {
+      await tx.branch.update({
+        where: { id: branchId },
+        data: { defaultGstPercent: rate },
+      });
+      const menu = dto.applyToMenu
+        ? await tx.menuItem.updateMany({ where: { branchId }, data: { taxRatePercent: rate } })
+        : { count: 0 };
+      const rooms = dto.applyToRooms
+        ? await tx.roomCategory.updateMany({ where: { branchId }, data: { taxRatePercent: rate } })
+        : { count: 0 };
+      const activities = dto.applyToActivities
+        ? await tx.resortActivity.updateMany({ where: { branchId }, data: { taxRatePercent: rate } })
+        : { count: 0 };
+      return {
+        ok: true,
+        gstPercent: rate,
+        cgstPercent: rate / 2,
+        sgstPercent: rate / 2,
+        updatedMenu: menu.count,
+        updatedRooms: rooms.count,
+        updatedActivities: activities.count,
+      };
+    });
+    this.realtime.emitToRestaurant(b.restaurantId, 'hotel.settings', { branchId });
+    return result;
   }
 
   async geofenceCheck(branchId: string, lat: number, lng: number, accuracy?: number) {

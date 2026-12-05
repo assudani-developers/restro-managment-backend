@@ -141,9 +141,17 @@ export const hotelSettingsSchema = z.object({
   instagramUrl: z.string().max(250).optional().nullable(),
   whatsappNumber: z.string().max(30).optional().nullable(),
   facebookUrl: z.string().max(250).optional().nullable(),
+  defaultGstPercent: z.coerce.number().min(0).max(40).optional(),
   poolAdultRate: money.optional(),
   poolChildRate: money.optional(),
   poolSlotCapacity: z.coerce.number().int().min(1).max(2000).optional(),
+});
+
+export const applyGstSchema = z.object({
+  gstPercent: z.coerce.number().min(0).max(40),
+  applyToMenu: z.boolean().default(true),
+  applyToRooms: z.boolean().default(true),
+  applyToActivities: z.boolean().default(true),
 });
 
 export const geofenceCheckSchema = z.object({

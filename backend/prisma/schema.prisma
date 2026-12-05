@@ -179,6 +179,7 @@ model Branch {
   instagramUrl      String?
   whatsappNumber    String?
   facebookUrl       String?
+  defaultGstPercent Decimal @default(5) @db.Decimal(5, 2)
   poolAdultRate     Decimal @default(300) @db.Decimal(12, 2)
   poolChildRate     Decimal @default(150) @db.Decimal(12, 2)
   poolSlotCapacity  Int     @default(40)
