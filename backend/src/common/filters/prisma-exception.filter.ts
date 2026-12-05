@@ -6,6 +6,7 @@ import {
   ExceptionFilter,
   HttpException,
   InternalServerErrorException,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
@@ -46,6 +47,10 @@ export class PrismaExceptionFilter implements ExceptionFilter {
             'This action references something that does not exist or was already removed.',
           );
         default:
+          Logger.error(
+            `Unhandled Prisma error ${exception.code}: ${exception.message}`,
+            PrismaExceptionFilter.name,
+          );
           return new InternalServerErrorException(
             'Something went wrong. Please try again.',
           );
