@@ -160,10 +160,12 @@ export function buildReceiptHtml({
       // Prices are tax-inclusive (see ARCHITECTURE.md) — this is a breakup
       // of tax already inside the total above, not an additional charge.
       if (TAX_REGIME_PRESETS[branch.taxRegime].splitCgstSgst) {
+        const rates = [...new Set(order.items.map((i) => Number(i.taxRateSnapshot)).filter((r) => r > 0))];
+        const halfRate = rates.length === 1 ? rates[0] / 2 : null;
         const half =
           Math.round((order.taxAmount / 2 + Number.EPSILON) * 100) / 100;
-        totalRows.push(['CGST (incl.)', money(half)]);
-        totalRows.push(['SGST (incl.)', money(order.taxAmount - half)]);
+        totalRows.push([halfRate !== null ? `CGST (${halfRate}%)` : 'CGST', money(half)]);
+        totalRows.push([halfRate !== null ? `SGST (${halfRate}%)` : 'SGST', money(order.taxAmount - half)]);
       } else {
         totalRows.push([`${taxLabel} (incl.)`, money(order.taxAmount)]);
       }

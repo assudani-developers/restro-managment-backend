@@ -217,10 +217,12 @@ export function buildReceiptEscPosJob({
       // Prices are tax-inclusive - this is a breakup of tax already inside
       // the total above, not an additional charge (see ARCHITECTURE.md).
       if (TAX_REGIME_PRESETS[branch.taxRegime].splitCgstSgst) {
+        const rates = [...new Set(order.items.map((i) => Number(i.taxRateSnapshot)).filter((r) => r > 0))];
+        const halfRate = rates.length === 1 ? rates[0] / 2 : null;
         const half =
           Math.round((order.taxAmount / 2 + Number.EPSILON) * 100) / 100;
-        w.row('CGST (incl.)', money(half));
-        w.row('SGST (incl.)', money(order.taxAmount - half));
+        w.row(halfRate !== null ? `CGST (${halfRate}%)` : 'CGST', money(half));
+        w.row(halfRate !== null ? `SGST (${halfRate}%)` : 'SGST', money(order.taxAmount - half));
       } else {
         w.row(`${taxLabel} (incl.)`, money(order.taxAmount));
       }
