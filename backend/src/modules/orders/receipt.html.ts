@@ -128,12 +128,20 @@ export function buildReceiptHtml({
     .join('');
 
   const totalRows: [string, string][] = [];
+  const pushTaxRows = () => {
+    if (order.taxAmount <= 0) return;
+    if (TAX_REGIME_PRESETS[branch.taxRegime].splitCgstSgst) {
+      const rates = [...new Set(order.items.map((i) => Number(i.taxRateSnapshot)).filter((r) => r > 0))];
+      const halfRate = rates.length === 1 ? rates[0] / 2 : null;
+      const half = Math.round((order.taxAmount / 2 + Number.EPSILON) * 100) / 100;
+      totalRows.push([halfRate !== null ? `CGST (${halfRate}%)` : 'CGST', money(half)]);
+      totalRows.push([halfRate !== null ? `SGST (${halfRate}%)` : 'SGST', money(order.taxAmount - half)]);
+    } else {
+      totalRows.push([branch.taxMode === 'EXCLUSIVE' ? taxLabel : `${taxLabel} (incl.)`, money(order.taxAmount)]);
+    }
+  };
+
   if (branch.taxMode === 'EXCLUSIVE') {
-    // US-style: show the pre-tax subtotal, then add tax as its own line —
-    // order.subtotal/taxAmount are unchanged, this only reslices the
-    // display (see pricing.ts: the stored subtotal already has tax baked
-    // in, exactly like every other regime, so the pre-tax figure the
-    // customer expects to see is subtotal - taxAmount).
     totalRows.push(['Subtotal', money(order.subtotal - order.taxAmount)]);
     if (order.discountAmount > 0) {
       totalRows.push([
@@ -143,9 +151,7 @@ export function buildReceiptHtml({
         `- ${money(order.discountAmount)}`,
       ]);
     }
-    if (order.taxAmount > 0) {
-      totalRows.push([taxLabel, money(order.taxAmount)]);
-    }
+    pushTaxRows();
   } else {
     totalRows.push(['Subtotal', money(order.subtotal)]);
     if (order.discountAmount > 0) {
@@ -156,20 +162,7 @@ export function buildReceiptHtml({
         `- ${money(order.discountAmount)}`,
       ]);
     }
-    if (order.taxAmount > 0) {
-      // Prices are tax-inclusive (see ARCHITECTURE.md) — this is a breakup
-      // of tax already inside the total above, not an additional charge.
-      if (TAX_REGIME_PRESETS[branch.taxRegime].splitCgstSgst) {
-        const rates = [...new Set(order.items.map((i) => Number(i.taxRateSnapshot)).filter((r) => r > 0))];
-        const halfRate = rates.length === 1 ? rates[0] / 2 : null;
-        const half =
-          Math.round((order.taxAmount / 2 + Number.EPSILON) * 100) / 100;
-        totalRows.push([halfRate !== null ? `CGST (${halfRate}%)` : 'CGST', money(half)]);
-        totalRows.push([halfRate !== null ? `SGST (${halfRate}%)` : 'SGST', money(order.taxAmount - half)]);
-      } else {
-        totalRows.push([`${taxLabel} (incl.)`, money(order.taxAmount)]);
-      }
-    }
+    pushTaxRows();
   }
   if (order.loyaltyDiscountAmount > 0) {
     totalRows.push([
