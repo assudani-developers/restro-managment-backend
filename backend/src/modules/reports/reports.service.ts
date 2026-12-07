@@ -296,21 +296,81 @@ export class ReportsService {
       }
 
       case 'tax': {
-        const g = await this.accounting.gstReport(branchId, from, to);
+        const [g, paidOrders, roomTaxAgg, roomBaseAgg] = await Promise.all([
+          this.accounting.gstReport(branchId, from, to),
+          this.prisma.order.aggregate({
+            where: { branchId, status: 'PAID', billedAt: range },
+            _sum: { subtotal: true, discountAmount: true, taxAmount: true, totalAmount: true },
+            _count: true,
+          }),
+          this.prisma.folioEntry.aggregate({
+            where: { booking: { branchId }, type: 'TAX', createdAt: range },
+            _sum: { amount: true },
+          }),
+          this.prisma.folioEntry.aggregate({
+            where: {
+              booking: { branchId },
+              type: { in: ['ROOM', 'MEAL_PLAN', 'EXTRA', 'POOL', 'EVENT'] },
+              createdAt: range,
+            },
+            _sum: { amount: true },
+          }),
+        ]);
+        const posTax = round2(Number(paidOrders._sum.taxAmount ?? g.totalTax));
+        const posTaxable = round2(
+          Math.max(
+            0,
+            Number(paidOrders._sum.subtotal ?? 0) -
+              Number(paidOrders._sum.discountAmount ?? 0),
+          ) || g.totalTaxable,
+        );
+        const posCgst = round2(posTax / 2);
+        const posSgst = round2(posTax - posCgst);
+        const roomTax = round2(Number(roomTaxAgg._sum.amount ?? 0));
+        const roomTaxable = round2(Number(roomBaseAgg._sum.amount ?? 0));
+        const roomCgst = round2(roomTax / 2);
+        const roomSgst = round2(roomTax - roomCgst);
+        const totalTaxable = round2(posTaxable + roomTaxable);
+        const totalGst = round2(posTax + roomTax);
+        const totalCgst = round2(totalGst / 2);
+        const totalSgst = round2(totalGst - totalCgst);
         return out(
-          ['Rate %', 'Taxable value', 'Tax', 'Total'],
+          ['Service / Slab', 'Taxable value', 'CGST', 'SGST', 'Total GST', 'Total'],
           [
-            ...g.rows.map((r) => [
-              r.ratePercent,
-              r.taxableValue,
-              r.tax,
-              r.total,
-            ]),
+            ...g.rows.map((r) => {
+              const half = round2(r.tax / 2);
+              return [
+                `POS · ${r.ratePercent}% GST`,
+                r.taxableValue,
+                half,
+                round2(r.tax - half),
+                r.tax,
+                r.total,
+              ];
+            }),
             [
-              'Total',
-              g.totalTaxable,
-              g.totalTax,
-              round2(g.totalTaxable + g.totalTax),
+              `Restaurant / POS (${paidOrders._count} bills)`,
+              posTaxable,
+              posCgst,
+              posSgst,
+              posTax,
+              round2(posTaxable + posTax),
+            ],
+            [
+              'Hotel / Room Folios',
+              roomTaxable,
+              roomCgst,
+              roomSgst,
+              roomTax,
+              round2(roomTaxable + roomTax),
+            ],
+            [
+              'Total GST Collected',
+              totalTaxable,
+              totalCgst,
+              totalSgst,
+              totalGst,
+              round2(totalTaxable + totalGst),
             ],
           ],
         );

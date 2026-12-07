@@ -495,10 +495,39 @@ export class OrdersController {
   async kot(
     @CurrentUser() user: SessionUser,
     @Query('branchId') branchId: string,
+    @Query('reprint') reprint: string | undefined,
     @Param('id') id: string,
     @Res() res: Response,
   ) {
     await this.branchAccess.assertAccess(user.restaurantId, branchId, user.id);
+    const isReprint = reprint === '1' || reprint === 'true';
+    const kotData = await this.kotPrint.getBrowserKotData(branchId, id, isReprint);
+    if (kotData) {
+      if (kotData.allAlreadyPrinted) {
+        res.type('html').send(`<!doctype html><html><body style="font-family:sans-serif;padding:24px;text-align:center"><h3>All KOT items have already been printed</h3><p style="color:#666;font-size:14px">Add new items to print an add-on KOT, or reprint the full KOT below.</p><button onclick="location.href=location.pathname+location.search+'&reprint=1'" style="padding:10px 18px;font-size:14px;cursor:pointer;border-radius:8px;border:1px solid #ccc;background:#fff">Reprint full KOT</button></body></html>`);
+        return;
+      }
+      const o = kotData.order;
+      const html = buildKotHtml({
+        branchName: o.branch.name,
+        order: {
+          orderNumber: o.orderNumber,
+          type: o.type,
+          createdAt: o.createdAt,
+          table: o.table
+            ? { label: o.table.name ?? `#${o.table.number}` }
+            : null,
+          customer: o.customer
+            ? { name: o.customer.name ?? o.guestName ?? 'Guest' }
+            : o.guestName
+              ? { name: o.guestName }
+              : null,
+          items: kotData.items,
+        },
+      });
+      res.type('html').send(html);
+      return;
+    }
     const order = await this.ordersService.getReceiptData(branchId, id);
     const html = buildKotHtml({
       branchName: order.branch.name,

@@ -1,13 +1,16 @@
 import { randomBytes } from 'crypto';
 import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import * as bcrypt from 'bcrypt';
 import {
   TAX_REGIME_PRESETS,
   type BranchSettingsDto,
   type RestaurantSettingsDto,
+  type SessionUser,
 } from '@restrocore/types';
 import { AuditService } from '../../audit/audit.service';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -29,7 +32,40 @@ export class SettingsService {
     if (!restaurant || !branch) {
       throw new NotFoundException('Restaurant or branch not found');
     }
-    return { restaurant, branch };
+    const { deletePinHash, ...safeRestaurant } = restaurant;
+    return {
+      restaurant: {
+        ...safeRestaurant,
+        hasDeletePin: Boolean(deletePinHash),
+      },
+      branch,
+    };
+  }
+
+  async setDeletePin(restaurantId: string, actor: SessionUser, pin: string) {
+    if (actor.roleName !== 'OWNER' && !actor.isSuperAdmin) {
+      throw new ForbiddenException(
+        'Only the restaurant owner can create or change the bill delete PIN',
+      );
+    }
+    const clean = (pin ?? '').trim();
+    if (clean.length < 4 || clean.length > 32) {
+      throw new BadRequestException(
+        'Delete PIN / password must be 4 to 32 characters',
+      );
+    }
+    const deletePinHash = await bcrypt.hash(clean, 10);
+    await this.prisma.restaurant.update({
+      where: { id: restaurantId },
+      data: { deletePinHash },
+    });
+    await this.audit.record({
+      userId: actor.id,
+      action: 'settings.delete_pin_updated',
+      entity: 'Restaurant',
+      entityId: restaurantId,
+    });
+    return { ok: true, hasDeletePin: true };
   }
 
   async updateRestaurant(

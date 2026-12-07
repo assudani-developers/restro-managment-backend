@@ -77,6 +77,7 @@ model Restaurant {
   // many currency units of net spend earn 1 point (floor division).
   loyaltyPointValue      Decimal @default(1) @db.Decimal(6, 2)
   loyaltyEarnPerCurrency Int     @default(100)
+  deletePinHash          String?
 
   isActive  Boolean  @default(true)
   plan      String   @default("ENTERPRISE")

@@ -709,14 +709,24 @@ export class OrdersService {
     orderIds: string[],
     password: string,
   ) {
-    if (actor.roleName !== 'OWNER') {
+    if (actor.roleName !== 'OWNER' && !actor.isSuperAdmin) {
       throw new ForbiddenException('Only the restaurant owner can delete transactions');
     }
-    const user = await this.prisma.user.findUnique({
-      where: { id: actor.id },
-      select: { passwordHash: true },
-    });
-    if (!user || !(await bcrypt.compare(password, user.passwordHash))) {
+    const [restaurant, user] = await Promise.all([
+      this.prisma.restaurant.findUnique({
+        where: { id: actor.restaurantId },
+        select: { deletePinHash: true },
+      }),
+      this.prisma.user.findUnique({
+        where: { id: actor.id },
+        select: { passwordHash: true },
+      }),
+    ]);
+    if (restaurant?.deletePinHash) {
+      if (!(await bcrypt.compare(password, restaurant.deletePinHash))) {
+        throw new ForbiddenException('Incorrect bill delete PIN / password');
+      }
+    } else if (!user || !(await bcrypt.compare(password, user.passwordHash))) {
       throw new ForbiddenException('Incorrect admin password');
     }
 

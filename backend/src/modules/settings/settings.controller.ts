@@ -90,6 +90,19 @@ export class SettingsController {
   }
 
   @Auth('settings.manage')
+  @Patch('delete-pin')
+  async setDeletePin(
+    @CurrentUser() user: SessionUser,
+    @Body() body: { pin?: string },
+  ) {
+    return this.settingsService.setDeletePin(
+      user.restaurantId,
+      user,
+      body?.pin ?? '',
+    );
+  }
+
+  @Auth('settings.manage')
   @Patch('branch')
   @UsePipes(new ZodValidationPipe(branchSettingsSchema))
   async updateBranch(

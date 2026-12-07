@@ -1202,7 +1202,7 @@ export class HotelService {
       this.prisma.payment.findMany({ where: { order: { branchId }, createdAt: range, method: { not: 'OTHER' } }, select: { method: true, amount: true } }),
       this.prisma.eventBooking.findMany({ where: { branchId, status: { not: 'CANCELLED' } }, select: { payments: true, eventDate: true } }),
       this.prisma.poolPass.findMany({ where: { branchId, createdAt: range, status: { not: 'CANCELLED' } }, select: { amount: true, paymentMethod: true, adults: true, children: true } }),
-      this.prisma.order.findMany({ where: { branchId, status: 'PAID', createdAt: range }, select: { totalAmount: true, type: true, createdAt: true, folioPostedAt: true } }),
+      this.prisma.order.findMany({ where: { branchId, status: 'PAID', createdAt: range }, select: { totalAmount: true, taxAmount: true, type: true, createdAt: true, folioPostedAt: true } }),
     ]);
 
     // Payment mix: method is the instrument; folio payments + restaurant payments.
@@ -1289,6 +1289,16 @@ export class HotelService {
     const inHouse = await this.prisma.booking.findMany({ where: { branchId, status: 'CHECKED_IN' }, select: { folio: { select: { type: true, amount: true } } } });
     const outstanding = inHouse.reduce((a, x) => a + Math.max(0, folioTotals(x.folio).balance), 0);
 
+    const roomGst = round2(
+      folioCharges
+        .filter((c) => c.type === 'TAX')
+        .reduce((a, c) => a + n(c.amount), 0),
+    );
+    const posGst = round2(orders.reduce((a, o) => a + n(o.taxAmount), 0));
+    const totalGst = round2(posGst + roomGst);
+    const cgst = round2(totalGst / 2);
+    const sgst = round2(totalGst - cgst);
+
     return {
       from,
       to,
@@ -1312,6 +1322,11 @@ export class HotelService {
         otaNet: round2(otaGross - otaCommission),
         outstanding: round2(outstanding),
         totalCollected: round2(mixTotal),
+        posGst,
+        roomGst,
+        totalGst,
+        cgst,
+        sgst,
       },
     };
   }

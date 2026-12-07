@@ -89,6 +89,33 @@ export class KotPrintService {
     return this.run(branchId, kots, reprint, outputBytes);
   }
 
+  async getBrowserKotData(
+    branchId: string,
+    orderId: string,
+    reprint = false,
+  ) {
+    const kots = await this.load(branchId, { orderId });
+    if (kots.length === 0) return null;
+    const todo = reprint ? kots : kots.filter((k) => k.printedCount === 0);
+    if (todo.length === 0) {
+      return {
+        allAlreadyPrinted: true as const,
+        order: kots[0].order,
+        items: [],
+      };
+    }
+    await this.prisma.kot.updateMany({
+      where: { id: { in: todo.map((k) => k.id) } },
+      data: { printedCount: { increment: 1 } },
+    });
+    const items = todo.flatMap((k) => k.items.map(({ orderItem }) => orderItem));
+    return {
+      allAlreadyPrinted: false as const,
+      order: todo[0].order,
+      items,
+    };
+  }
+
   private async run(
     branchId: string,
     kots: Awaited<ReturnType<KotPrintService['load']>>,
