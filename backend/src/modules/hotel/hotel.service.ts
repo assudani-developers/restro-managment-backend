@@ -28,6 +28,8 @@ import type {
   roomSchema,
   roomUpdateSchema,
   sendMenuToFolioSchema,
+  updateBookingSchema,
+  updateFolioEntrySchema,
 } from './hotel.schemas';
 
 type BookingDto = z.infer<typeof bookingSchema>;
@@ -999,6 +1001,157 @@ export class HotelService {
     if (!r.count) throw new BadRequestException('Only confirmed bookings can be marked no-show');
     this.emit(branchId, 'bookings');
     return this.getBooking(branchId, id);
+  }
+
+  async updateBooking(
+    branchId: string,
+    id: string,
+    userId: string,
+    dto: z.infer<typeof updateBookingSchema>,
+  ) {
+    const b = await this.prisma.booking.findFirst({
+      where: { id, branchId },
+      include: { folio: true },
+    });
+    if (!b) throw new NotFoundException('Booking not found');
+    const nextInStr = dto.checkIn ?? isoDay(b.checkIn);
+    const nextOutStr = dto.checkOut ?? isoDay(b.checkOut);
+    if (nextOutStr <= nextInStr) {
+      throw new BadRequestException('Check-out date must be after check-in date');
+    }
+    const nextNights = nightsBetween(nextInStr, nextOutStr);
+    const nextRoomRate = dto.roomRate ?? n(b.roomRate);
+    const nextDiscount = dto.discountAmount ?? n(b.discountAmount);
+    const nextTaxRate = dto.taxRatePercent ?? n(b.taxRatePercent);
+    const pricingChanged =
+      dto.checkIn !== undefined ||
+      dto.checkOut !== undefined ||
+      dto.roomRate !== undefined ||
+      dto.discountAmount !== undefined ||
+      dto.taxRatePercent !== undefined;
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.booking.update({
+        where: { id },
+        data: {
+          ...(dto.guestName !== undefined ? { guestName: dto.guestName } : {}),
+          ...(dto.guestPhone !== undefined ? { guestPhone: dto.guestPhone || null } : {}),
+          ...(dto.guestEmail !== undefined ? { guestEmail: dto.guestEmail || null } : {}),
+          ...(dto.guestAddress !== undefined ? { guestAddress: dto.guestAddress || null } : {}),
+          ...(dto.guestIdType !== undefined ? { guestIdType: dto.guestIdType || null } : {}),
+          ...(dto.guestIdNumber !== undefined ? { guestIdNumber: dto.guestIdNumber || null } : {}),
+          ...(dto.arrivalTime !== undefined ? { arrivalTime: dto.arrivalTime || null } : {}),
+          ...(dto.specialRequests !== undefined ? { specialRequests: dto.specialRequests || null } : {}),
+          ...(dto.checkIn !== undefined ? { checkIn: dateOnly(dto.checkIn) } : {}),
+          ...(dto.checkOut !== undefined ? { checkOut: dateOnly(dto.checkOut) } : {}),
+          nights: nextNights,
+          ...(dto.adults !== undefined ? { adults: dto.adults } : {}),
+          ...(dto.children !== undefined ? { children: dto.children } : {}),
+          ...(dto.roomRate !== undefined ? { roomRate: dto.roomRate } : {}),
+          ...(dto.discountAmount !== undefined ? { discountAmount: dto.discountAmount } : {}),
+          ...(dto.taxRatePercent !== undefined ? { taxRatePercent: dto.taxRatePercent } : {}),
+          ...(dto.source !== undefined ? { source: dto.source } : {}),
+          ...(dto.otaName !== undefined ? { otaName: dto.otaName || null } : {}),
+          ...(dto.otaReference !== undefined ? { otaReference: dto.otaReference || null } : {}),
+          ...(dto.otaCommissionPercent !== undefined ? { otaCommissionPercent: dto.otaCommissionPercent } : {}),
+        },
+      });
+
+      if (pricingChanged && !['CANCELLED', 'NO_SHOW'].includes(b.status)) {
+        const roomTotal = round2(nextRoomRate * nextNights);
+        const mealTotal = round2(n(b.mealRate) * nextNights);
+        const roomEntry = b.folio.find((f) => f.type === 'ROOM');
+        if (roomEntry) {
+          await tx.folioEntry.update({
+            where: { id: roomEntry.id },
+            data: {
+              amount: roomTotal,
+              quantity: nextNights,
+              description: `Room × ${nextNights} night${nextNights > 1 ? 's' : ''}`,
+            },
+          });
+        }
+        const mealEntry = b.folio.find((f) => f.type === 'MEAL_PLAN');
+        if (mealEntry && mealTotal > 0) {
+          await tx.folioEntry.update({
+            where: { id: mealEntry.id },
+            data: { amount: mealTotal, quantity: nextNights },
+          });
+        }
+        const discountEntry = b.folio.find((f) => f.type === 'DISCOUNT');
+        if (discountEntry) {
+          if (nextDiscount > 0) {
+            await tx.folioEntry.update({
+              where: { id: discountEntry.id },
+              data: { amount: nextDiscount },
+            });
+          } else {
+            await tx.folioEntry.delete({ where: { id: discountEntry.id } });
+          }
+        } else if (nextDiscount > 0) {
+          await tx.folioEntry.create({
+            data: {
+              bookingId: id,
+              type: 'DISCOUNT',
+              description: 'Booking discount',
+              amount: nextDiscount,
+              byUserId: userId,
+            },
+          });
+        }
+        const taxableBase = Math.max(0, round2(roomTotal + mealTotal - nextDiscount));
+        const nextTaxAmount = round2((taxableBase * nextTaxRate) / 100);
+        const taxEntry = b.folio.find((f) => f.type === 'TAX');
+        if (taxEntry) {
+          await tx.folioEntry.update({
+            where: { id: taxEntry.id },
+            data: {
+              amount: nextTaxAmount,
+              description: `GST (${nextTaxRate}%)`,
+            },
+          });
+        }
+      }
+    });
+
+    this.emit(branchId, 'bookings');
+    this.emit(branchId, 'folio', { bookingId: id });
+    return this.getBooking(branchId, id);
+  }
+
+  async updateFolioEntry(
+    branchId: string,
+    bookingId: string,
+    entryId: string,
+    dto: z.infer<typeof updateFolioEntrySchema>,
+  ) {
+    const entry = await this.prisma.folioEntry.findFirst({
+      where: { id: entryId, bookingId, booking: { branchId } },
+    });
+    if (!entry) throw new NotFoundException('Folio entry not found');
+    const qty = dto.quantity ?? n(entry.quantity);
+    await this.prisma.folioEntry.update({
+      where: { id: entryId },
+      data: {
+        ...(dto.description !== undefined ? { description: dto.description } : {}),
+        ...(dto.quantity !== undefined ? { quantity: dto.quantity } : {}),
+        ...(dto.amount !== undefined
+          ? { amount: round2(dto.amount * (dto.quantity !== undefined ? qty : 1)) }
+          : {}),
+      },
+    });
+    this.emit(branchId, 'folio', { bookingId });
+    return this.getBooking(branchId, bookingId);
+  }
+
+  async deleteFolioEntry(branchId: string, bookingId: string, entryId: string) {
+    const entry = await this.prisma.folioEntry.findFirst({
+      where: { id: entryId, bookingId, booking: { branchId } },
+    });
+    if (!entry) throw new NotFoundException('Folio entry not found');
+    await this.prisma.folioEntry.delete({ where: { id: entryId } });
+    this.emit(branchId, 'folio', { bookingId });
+    return this.getBooking(branchId, bookingId);
   }
 
   // ------------------------------------------------------------------ folio

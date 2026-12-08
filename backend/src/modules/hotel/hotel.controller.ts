@@ -222,6 +222,43 @@ export class HotelController {
     await this.ok(u, b);
     return this.hotel.getBooking(b, id);
   }
+
+  @Auth('hotel.frontdesk')
+  @Patch('bookings/:id')
+  async updateBooking(
+    @CurrentUser() u: SessionUser,
+    @Query('branchId') b: string,
+    @Param('id') id: string,
+    @body(S.updateBookingSchema) dto: z.infer<typeof S.updateBookingSchema>,
+  ) {
+    await this.ok(u, b);
+    return this.hotel.updateBooking(b, id, u.id, dto);
+  }
+
+  @Auth('hotel.frontdesk')
+  @Patch('bookings/:id/folio/:entryId')
+  async updateFolioEntry(
+    @CurrentUser() u: SessionUser,
+    @Query('branchId') b: string,
+    @Param('id') id: string,
+    @Param('entryId') entryId: string,
+    @body(S.updateFolioEntrySchema) dto: z.infer<typeof S.updateFolioEntrySchema>,
+  ) {
+    await this.ok(u, b);
+    return this.hotel.updateFolioEntry(b, id, entryId, dto);
+  }
+
+  @Auth('hotel.frontdesk')
+  @Delete('bookings/:id/folio/:entryId')
+  async deleteFolioEntry(
+    @CurrentUser() u: SessionUser,
+    @Query('branchId') b: string,
+    @Param('id') id: string,
+    @Param('entryId') entryId: string,
+  ) {
+    await this.ok(u, b);
+    return this.hotel.deleteFolioEntry(b, id, entryId);
+  }
   @Auth('hotel.frontdesk')
   @Post('bookings/:id/assign-room')
   async assign(@CurrentUser() u: SessionUser, @Query('branchId') b: string, @Param('id') id: string, @body(z.object({ roomId: z.string().min(1) })) dto: { roomId: string }) {

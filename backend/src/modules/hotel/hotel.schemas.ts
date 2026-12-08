@@ -106,6 +106,34 @@ export const folioChargeSchema = z.object({
   quantity: z.coerce.number().min(0.01).max(1000).default(1),
 });
 
+export const updateBookingSchema = z.object({
+  guestName: z.string().trim().min(1).max(120).optional(),
+  guestPhone: z.string().trim().max(30).optional().nullable(),
+  guestEmail: z.string().trim().max(120).optional().nullable(),
+  guestAddress: z.string().trim().max(300).optional().nullable(),
+  guestIdType: z.string().trim().max(40).optional().nullable(),
+  guestIdNumber: z.string().trim().max(60).optional().nullable(),
+  arrivalTime: z.string().trim().max(30).optional().nullable(),
+  specialRequests: z.string().trim().max(500).optional().nullable(),
+  checkIn: isoDate.optional(),
+  checkOut: isoDate.optional(),
+  adults: z.coerce.number().int().min(1).max(20).optional(),
+  children: z.coerce.number().int().min(0).max(20).optional(),
+  roomRate: money.optional(),
+  discountAmount: money.optional(),
+  taxRatePercent: z.coerce.number().min(0).max(40).optional(),
+  source: z.enum(['RECEPTION', 'WEBSITE', 'OTA', 'PHONE', 'WALK_IN']).optional(),
+  otaName: z.string().trim().max(60).optional().nullable(),
+  otaReference: z.string().trim().max(80).optional().nullable(),
+  otaCommissionPercent: z.coerce.number().min(0).max(100).optional(),
+});
+
+export const updateFolioEntrySchema = z.object({
+  description: z.string().trim().min(1).max(160).optional(),
+  amount: money.refine((v) => v > 0, 'Amount must be more than 0').optional(),
+  quantity: z.coerce.number().min(0.01).max(1000).optional(),
+});
+
 export const sendMenuToFolioSchema = z.object({
   items: z
     .array(
