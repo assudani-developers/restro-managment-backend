@@ -1,7 +1,10 @@
 import { Injectable, Logger } from '@nestjs/common';
 import * as fs from 'fs';
 import * as path from 'path';
-import sharp from 'sharp';
+import type sharpType from 'sharp';
+
+// Loaded on first use: it is heavy and most requests never need it.
+const loadSharp = () => require('sharp') as typeof sharpType;
 import { PrismaService } from '../../prisma/prisma.service';
 
 export interface OcrVariant {
@@ -284,6 +287,7 @@ export class MenuOcrService {
   }
 
   async scanMenuImage(buffer: Buffer): Promise<OcrScanResult> {
+    const sharp = loadSharp();
     const meta = await sharp(buffer).metadata();
     const width = meta.width ?? 1200;
     const processed = await sharp(buffer)

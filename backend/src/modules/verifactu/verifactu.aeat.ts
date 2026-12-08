@@ -1,7 +1,10 @@
 // SOAP client for AEAT's VERI*FACTU submission service (SistemaFacturacion.wsdl, operation
 // RegFactuSistemaFacturacion). Authenticates with the taxpayer's qualified certificate over mutual TLS.
 import * as https from 'node:https';
-import forge from 'node-forge';
+import type forgeType from 'node-forge';
+
+// Loaded on first use: it is heavy and most requests never need it.
+const loadForge = () => require('node-forge') as typeof forgeType;
 import { soap, type VerifactuEnvironment } from './verifactu.domain';
 
 // Endpoints from AEAT's WSDL for systems that issue verifiable invoices (personal-certificate hosts).
@@ -51,6 +54,7 @@ export function inspectCertificate(
   password: string,
 ): { subject: string; expiresAt: Date } {
   try {
+    const forge = loadForge();
     const asn1 = forge.asn1.fromDer(p12.toString('binary'));
     const p = forge.pkcs12.pkcs12FromAsn1(asn1, false, password);
     const bags =

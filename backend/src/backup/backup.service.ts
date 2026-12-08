@@ -13,12 +13,10 @@ import {
   Logger,
 } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
-import {
-  DeleteObjectCommand,
-  GetObjectCommand,
-  PutObjectCommand,
-  S3Client,
-} from '@aws-sdk/client-s3';
+import type { S3Client } from '@aws-sdk/client-s3';
+
+// Loaded on first use: it is heavy and most requests never need it.
+const aws = () => require('@aws-sdk/client-s3') as typeof import('@aws-sdk/client-s3');
 import type {
   RestoreBackupDto,
   SessionUser,
@@ -135,7 +133,7 @@ export class BackupService {
   }
 
   private s3Client(config: EffectiveConfig): S3Client {
-    return new S3Client({
+    return new (aws().S3Client)({
       endpoint: config.endpoint,
       region: config.region,
       forcePathStyle: true,
@@ -238,7 +236,7 @@ export class BackupService {
     const probeKey = `connectivity-check/${Date.now()}.txt`;
     try {
       await s3.send(
-        new PutObjectCommand({
+        new (aws().PutObjectCommand)({
           Bucket: candidate.bucket,
           Key: probeKey,
           Body: Buffer.from('ok'),
@@ -246,7 +244,7 @@ export class BackupService {
       );
       await this.downloadBuffer(s3, candidate.bucket, probeKey);
       await s3.send(
-        new DeleteObjectCommand({ Bucket: candidate.bucket, Key: probeKey }),
+        new (aws().DeleteObjectCommand)({ Bucket: candidate.bucket, Key: probeKey }),
       );
     } catch (err) {
       throw new BadRequestException(
@@ -392,7 +390,7 @@ export class BackupService {
       const dbBuffer = await fs.readFile(dbDumpPath);
       const sha256 = createHash('sha256').update(dbBuffer).digest('hex');
       await s3.send(
-        new PutObjectCommand({
+        new (aws().PutObjectCommand)({
           Bucket: config.bucket,
           Key: dbKey,
           Body: dbBuffer,
@@ -405,7 +403,7 @@ export class BackupService {
         uploadsKey = `${timestamp}/uploads.tar.gz`;
         const uploadsBuffer = await fs.readFile(uploadsArchivePath);
         await s3.send(
-          new PutObjectCommand({
+          new (aws().PutObjectCommand)({
             Bucket: config.bucket,
             Key: uploadsKey,
             Body: uploadsBuffer,
@@ -500,7 +498,7 @@ export class BackupService {
       try {
         if (old.s3KeyDb) {
           await s3.send(
-            new DeleteObjectCommand({
+            new (aws().DeleteObjectCommand)({
               Bucket: config.bucket,
               Key: old.s3KeyDb,
             }),
@@ -508,7 +506,7 @@ export class BackupService {
         }
         if (old.s3KeyUploads) {
           await s3.send(
-            new DeleteObjectCommand({
+            new (aws().DeleteObjectCommand)({
               Bucket: config.bucket,
               Key: old.s3KeyUploads,
             }),
@@ -602,7 +600,7 @@ export class BackupService {
     key: string,
   ): Promise<Readable> {
     const res = await s3.send(
-      new GetObjectCommand({ Bucket: bucket, Key: key }),
+      new (aws().GetObjectCommand)({ Bucket: bucket, Key: key }),
     );
     // In the Node.js runtime (this backend always runs under Node, never a
     // browser), the AWS SDK v3 always resolves GetObjectCommand's `Body` to
@@ -782,7 +780,7 @@ export class BackupService {
     key: string,
   ): Promise<Buffer> {
     const res = await s3.send(
-      new GetObjectCommand({ Bucket: bucket, Key: key }),
+      new (aws().GetObjectCommand)({ Bucket: bucket, Key: key }),
     );
     const chunks: Buffer[] = [];
     for await (const chunk of res.Body as AsyncIterable<Buffer>)

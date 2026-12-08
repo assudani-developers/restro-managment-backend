@@ -10,7 +10,10 @@ import {
   UsePipes,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import archiver from 'archiver';
+import type archiverType from 'archiver';
+
+// Loaded on first use: it is heavy and most requests never need it.
+const loadArchiver = () => require('archiver') as typeof archiverType;
 import * as fs from 'node:fs/promises';
 import type { Response } from 'express';
 import {
@@ -109,7 +112,7 @@ export class BackupController {
     };
     res.on('close', cleanup);
 
-    const archive = archiver('zip', { zlib: { level: 9 } });
+    const archive = loadArchiver()('zip', { zlib: { level: 9 } });
     archive.on('error', (err) => res.destroy(err));
     archive.pipe(res);
     archive.file(dbDumpPath, { name: 'db.dump' });
@@ -135,7 +138,7 @@ export class BackupController {
     res.setHeader('Content-Type', 'application/zip');
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
 
-    const archive = archiver('zip', { zlib: { level: 9 } });
+    const archive = loadArchiver()('zip', { zlib: { level: 9 } });
     archive.on('error', (err) => res.destroy(err));
     archive.pipe(res);
 

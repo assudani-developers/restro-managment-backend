@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { createTransport, type Transporter } from 'nodemailer';
+import type { Transporter } from 'nodemailer';
 
 export interface OutgoingEmail {
   to: string;
@@ -34,7 +34,7 @@ export class EmailService {
   private getTransport(): Transporter {
     if (this.transporter === undefined) {
       const url = this.config.get<string>('SMTP_URL');
-      this.transporter = url && this.from ? createTransport(url) : null;
+      this.transporter = url && this.from ? (require('nodemailer') as typeof import('nodemailer')).createTransport(url) : null;
     }
     if (!this.transporter)
       throw new Error('Email is not set up: set SMTP_URL and SMTP_FROM');

@@ -1,5 +1,9 @@
-import ExcelJS from 'exceljs';
-import PDFDocument from 'pdfkit';
+import type ExcelJSType from 'exceljs';
+import type PDFDocumentType from 'pdfkit';
+
+// Loaded on first use: they are heavy and most requests never export.
+const excel = () => require('exceljs') as typeof ExcelJSType;
+const pdfkit = () => require('pdfkit') as typeof PDFDocumentType;
 import { toCsv, type CsvValue } from './csv';
 import type { ReportResult } from './reports.service';
 
@@ -32,7 +36,7 @@ export async function buildXlsx(
   r: ReportResult,
   subtitle: string,
 ): Promise<Buffer> {
-  const wb = new ExcelJS.Workbook();
+  const wb = new (excel().Workbook)();
   wb.creator = 'Morihix HMS';
   const ws = wb.addWorksheet(r.title.slice(0, 31));
   ws.addRow([r.title]).font = { bold: true, size: 14 };
@@ -61,6 +65,7 @@ export async function buildXlsx(
 
 export function buildPdf(r: ReportResult, subtitle: string): Promise<Buffer> {
   return new Promise((resolve, reject) => {
+    const PDFDocument = pdfkit();
     const doc = new PDFDocument({
       size: 'A4',
       layout: r.columns.length > 6 ? 'landscape' : 'portrait',
