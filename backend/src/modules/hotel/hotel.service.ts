@@ -781,11 +781,33 @@ export class HotelService {
       orderBy: { createdAt: 'desc' },
       select: { id: true, orderNumber: true, status: true, totalAmount: true, folioPostedAt: true, createdAt: true, type: true, items: { select: { nameSnapshot: true, quantity: true } } },
     });
+    const totals = folioTotals(b.folio);
+    const companyCharges = b.folio
+      .filter((f) => ['ROOM', 'MEAL_PLAN', 'TAX'].includes(f.type))
+      .reduce((s, f) => s + n(f.amount), 0);
+    const companyDiscounts = b.folio
+      .filter((f) => f.type === 'DISCOUNT')
+      .reduce((s, f) => s + n(f.amount), 0);
+    const companyTotal = Math.max(0, round2(companyCharges - companyDiscounts));
+    const personalTotal = round2(
+      b.folio
+        .filter((f) => ['ROOM_SERVICE', 'RESTAURANT', 'EXTRA', 'POOL', 'EVENT'].includes(f.type))
+        .reduce((s, f) => s + n(f.amount), 0),
+    );
+    const roomTransfers = b.folio
+      .filter((f) => f.description.toLowerCase().includes('room shifted'))
+      .map((f) => ({ id: f.id, description: f.description, amount: n(f.amount), createdAt: f.createdAt }));
+
     return {
       ...b,
       checkIn: isoDay(b.checkIn),
       checkOut: isoDay(b.checkOut),
-      totals: folioTotals(b.folio),
+      totals,
+      splits: {
+        company: { total: companyTotal, paid: totals.paid, balance: round2(companyTotal - totals.paid) },
+        personal: { total: personalTotal, paid: 0, balance: personalTotal },
+      },
+      roomTransfers,
       guestLink: this.guestLink(b.guestToken),
       orders,
       entitlement: this.entitlement(b),
