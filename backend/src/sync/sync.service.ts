@@ -35,7 +35,25 @@ type Tx = Prisma.TransactionClient;
 const PULL_PAGE = 500;
 const PUSH_PAGE = 200;
 const MAX_FK_PASSES = 6;
-const INTERVAL_MS = 30_000;
+// A local change is sent within about a second; changes made elsewhere are
+// fetched every few seconds. After a failure (no internet) it backs off, up to
+// 15 seconds, and carries on by itself the moment the connection returns.
+const TICK_MS = 1_000;
+const PULL_EVERY_MS = 5_000;
+const MAX_BACKOFF_MS = 15_000;
+
+/** Whether a sync cycle should run now. Pure, so it is easy to test. */
+export function syncDue(input: {
+  pending: number;
+  sinceLastCycleMs: number;
+  failures: number;
+}): boolean {
+  const backoff = input.failures
+    ? Math.min(MAX_BACKOFF_MS, 1_000 * 2 ** input.failures)
+    : 0;
+  if (input.sinceLastCycleMs < backoff) return false;
+  return input.pending > 0 || input.sinceLastCycleMs >= PULL_EVERY_MS;
+}
 const MAX_CONFLICTS_KEPT = 50;
 
 /**
@@ -53,6 +71,9 @@ export class SyncService implements OnModuleInit, OnModuleDestroy {
   private meta: Map<string, TableMeta> | null = null;
   private timer: NodeJS.Timeout | null = null;
   private running: Promise<unknown> | null = null;
+  private lastCycleAt = 0;
+  private failures = 0;
+  private ticking = false;
 
   constructor(private readonly prisma: PrismaService) {}
 
@@ -70,16 +91,40 @@ export class SyncService implements OnModuleInit, OnModuleDestroy {
       this.log.log('Sync server mode enabled (SYNC_API_KEY set)');
     }
     if (process.env.NODE_ENV !== 'test') {
-      this.timer = setInterval(
-        () => void this.runOnce().catch(() => undefined),
-        INTERVAL_MS,
-      );
+      this.timer = setInterval(() => void this.tick(), TICK_MS);
       this.timer.unref();
     }
   }
 
   onModuleDestroy() {
     if (this.timer) clearInterval(this.timer);
+  }
+
+  /** Once a second: cheap local check, then a cycle only when one is due. */
+  private async tick() {
+    if (this.ticking || this.running) return;
+    this.ticking = true;
+    try {
+      const s = await this.state();
+      if (!s?.enabled || s.role !== 'client') return;
+      const pending = await this.prisma.$queryRawUnsafe<{ n: bigint }[]>(
+        `SELECT count(*) AS n FROM sync_changes WHERE seq > $1`,
+        s.lastPushSeq,
+      );
+      const due = syncDue({
+        pending: Number(pending[0].n),
+        sinceLastCycleMs: Date.now() - this.lastCycleAt,
+        failures: this.failures,
+      });
+      if (!due) return;
+      this.lastCycleAt = Date.now();
+      await this.runOnce();
+      this.failures = 0;
+    } catch {
+      this.failures += 1;
+    } finally {
+      this.ticking = false;
+    }
   }
 
   async state() {
