@@ -18,6 +18,11 @@ const cookieExtractor = (req: {
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
+  private readonly sessionCache = new Map<
+    string,
+    { user: SessionUser; expiresAt: number }
+  >();
+
   constructor(
     config: ConfigService,
     private readonly prisma: PrismaService,
@@ -30,6 +35,12 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   }
 
   async validate(payload: JwtPayload): Promise<SessionUser> {
+    const cacheKey = `${payload.sub}:${payload.impersonatedRestaurantId ?? ''}`;
+    const cached = this.sessionCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.user;
+    }
+
     const user = await this.prisma.user.findUnique({
       where: { id: payload.sub },
       include: {
@@ -60,7 +71,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         ? payload.impersonatedRestaurantId
         : user.restaurantId;
 
-    return {
+    const sessionUser: SessionUser = {
       id: user.id,
       restaurantId: targetRestaurantId,
       name: user.name,
@@ -71,5 +82,11 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         : user.role.permissions.map((rp) => rp.permission.key),
       isSuperAdmin: isSuper,
     };
+    if (this.sessionCache.size > 500) this.sessionCache.clear();
+    this.sessionCache.set(cacheKey, {
+      user: sessionUser,
+      expiresAt: Date.now() + 15_000,
+    });
+    return sessionUser;
   }
 }

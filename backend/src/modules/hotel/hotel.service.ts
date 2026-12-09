@@ -90,12 +90,29 @@ export class HotelService {
 
   // ------------------------------------------------------------------ helpers
 
-  async branchContext(branchId: string) {
+  private readonly branchCache = new Map<
+    string,
+    { value: Awaited<ReturnType<HotelService['loadBranchContext']>>; expiresAt: number }
+  >();
+
+  private async loadBranchContext(branchId: string) {
     const branch = await this.prisma.branch.findUnique({
       where: { id: branchId },
       include: { restaurant: true },
     });
     if (!branch) throw new NotFoundException('Branch not found');
+    return branch;
+  }
+
+  async branchContext(branchId: string) {
+    const cached = this.branchCache.get(branchId);
+    if (cached && cached.expiresAt > Date.now()) return cached.value;
+    const branch = await this.loadBranchContext(branchId);
+    if (this.branchCache.size > 200) this.branchCache.clear();
+    this.branchCache.set(branchId, {
+      value: branch,
+      expiresAt: Date.now() + 30_000,
+    });
     return branch;
   }
 
@@ -236,6 +253,7 @@ export class HotelService {
       this.prisma.restaurant.update({ where: { id: b.restaurantId }, data: restaurantData }),
       this.prisma.branch.update({ where: { id: branchId }, data: branchFields }),
     ]);
+    this.branchCache.delete(branchId);
     this.realtime.emitToRestaurant(b.restaurantId, 'hotel.settings', { branchId });
     return this.getSettings(branchId);
   }
