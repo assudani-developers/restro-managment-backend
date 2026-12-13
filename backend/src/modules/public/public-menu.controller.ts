@@ -62,14 +62,15 @@ export class PublicMenuController {
     return this.publicMenuService.getStatus(qrToken);
   }
 
-  @Throttle({ default: { limit: 6, ttl: 60_000 } })
+  @Throttle({ default: { limit: 15, ttl: 60_000 } })
   @Post('menu/:qrToken/request')
-  @UsePipes(new ZodValidationPipe(publicRequestSchema))
   createRequest(@Param('qrToken') qrToken: string, @Body() body: unknown) {
-    return this.publicMenuService.createRequest(
-      qrToken,
-      (body as { type: 'WAITER' | 'BILL' }).type,
-    );
+    const parsed = publicRequestSchema.parse(body);
+    const note =
+      typeof (body as { note?: unknown })?.note === 'string'
+        ? (body as { note: string }).note.slice(0, 60)
+        : undefined;
+    return this.publicMenuService.createRequest(qrToken, parsed.type, note);
   }
 
   @Throttle({ default: { limit: 15, ttl: 60_000 } })

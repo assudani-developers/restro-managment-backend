@@ -48,6 +48,7 @@ export const menuItemSchema = z.object({
   isJain: z.boolean().default(false),
   isHalal: z.boolean().default(false),
   isGlutenFree: z.boolean().default(false),
+  isDairy: z.boolean().default(false),
   spiceLevel: spiceLevelSchema.default("NONE"),
   allergens: z.array(z.string()).default([]),
   availableFrom: z.string().regex(/^\d{2}:\d{2}$/).optional(),

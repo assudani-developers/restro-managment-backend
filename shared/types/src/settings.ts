@@ -27,6 +27,13 @@ export const restaurantSettingsSchema = z.object({
   upiPayeeName: z.string().trim().max(60).optional().nullable(),
   loyaltyPointValue: z.coerce.number().min(0).optional(),
   loyaltyEarnPerCurrency: z.coerce.number().int().positive().optional(),
+  reviewUrl: z.string().max(1024).optional().nullable(),
+  stampEnabled: z.boolean().optional(),
+  stampTarget: z.coerce.number().int().min(1).max(50).optional(),
+  stampRewardTitle: z.string().max(160).optional().nullable(),
+  whatsappAiEnabled: z.boolean().optional(),
+  whatsappAiPrompt: z.string().max(2000).optional().nullable(),
+  qrDesign: z.record(z.string(), z.unknown()).optional().nullable(),
 });
 export type RestaurantSettingsDto = z.infer<typeof restaurantSettingsSchema>;
 

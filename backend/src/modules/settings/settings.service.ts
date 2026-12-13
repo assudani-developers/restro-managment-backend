@@ -75,14 +75,14 @@ export class SettingsService {
   ) {
     const updated = await this.prisma.restaurant.update({
       where: { id: restaurantId },
-      data: dto,
+      data: dto as never,
     });
     await this.audit.record({
       userId,
       action: 'settings.restaurant_updated',
       entity: 'Restaurant',
       entityId: restaurantId,
-      metadata: { changes: dto },
+      metadata: { changes: dto as never },
     });
     return updated;
   }
@@ -136,7 +136,7 @@ export class SettingsService {
       action: 'settings.branch_updated',
       entity: 'Branch',
       entityId: branchId,
-      metadata: { changes: dto },
+      metadata: { changes: dto as never },
     });
     return updated;
   }
@@ -211,5 +211,162 @@ export class SettingsService {
       metadata: { paperSize: String(merged.paperSize ?? 'THERMAL_80') },
     });
     return { template: updated.billTemplate, lockedFields: updated.billLockedFields };
+  }
+
+  async getQrDesign(restaurantId: string) {
+    const r = await this.prisma.restaurant.findUnique({
+      where: { id: restaurantId },
+      select: { qrDesign: true },
+    });
+    if (!r) throw new NotFoundException('Restaurant not found');
+    return { design: r.qrDesign ?? null };
+  }
+
+  async updateQrDesign(
+    restaurantId: string,
+    userId: string,
+    design: Record<string, unknown>,
+  ) {
+    const updated = await this.prisma.restaurant.update({
+      where: { id: restaurantId },
+      data: { qrDesign: design as never },
+      select: { qrDesign: true },
+    });
+    await this.audit.record({
+      userId,
+      action: 'settings.qr_design_updated',
+      entity: 'Restaurant',
+      entityId: restaurantId,
+    });
+    return { design: updated.qrDesign };
+  }
+
+  async generateAiReviewReply(
+    restaurantId: string,
+    input: { guestName?: string; rating?: number; reviewText?: string; tone?: string },
+  ) {
+    const r = await this.prisma.restaurant.findUnique({
+      where: { id: restaurantId },
+      select: { name: true, reviewUrl: true },
+    });
+    const brand = r?.name ?? 'our property';
+    const guest = input.guestName?.trim() || 'Guest';
+    const rating = input.rating ?? 5;
+    const tone = input.tone ?? 'warm';
+    const reviewText = input.reviewText?.trim() ?? '';
+
+    const apiKey = process.env.OPENAI_API_KEY;
+    if (apiKey && reviewText) {
+      try {
+        const res = await fetch('https://api.openai.com/v1/chat/completions', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${apiKey}`,
+          },
+          body: JSON.stringify({
+            model: 'gpt-4o-mini',
+            messages: [
+              {
+                role: 'system',
+                content: `You write concise, ${tone} hospitality review replies for ${brand}. Keep under 60 words.`,
+              },
+              {
+                role: 'user',
+                content: `Guest: ${guest}, Rating: ${rating}/5, Review: ${reviewText}`,
+              },
+            ],
+            temperature: 0.7,
+          }),
+        });
+        if (res.ok) {
+          const data = (await res.json()) as {
+            choices?: Array<{ message?: { content?: string } }>;
+          };
+          const reply = data.choices?.[0]?.message?.content?.trim();
+          if (reply) return { reply, source: 'openai' };
+        }
+      } catch {
+        // Fall through to deterministic template
+      }
+    }
+
+    if (rating >= 4) {
+      return {
+        source: 'template',
+        reply: `Thank you so much, ${guest}, for your wonderful ${rating}-star review of ${brand}! We are thrilled you enjoyed your experience with us and look forward to welcoming you back soon.`,
+      };
+    }
+    return {
+      source: 'template',
+      reply: `Dear ${guest}, thank you for sharing your honest feedback about ${brand}. We sincerely apologize that your visit fell short of expectations and would love the chance to make it right on your next visit.`,
+    };
+  }
+
+  async generateWhatsappAiReply(
+    restaurantId: string,
+    input: { customerName?: string; incomingMessage: string },
+  ) {
+    const r = await this.prisma.restaurant.findUnique({
+      where: { id: restaurantId },
+      select: {
+        name: true,
+        whatsappAiEnabled: true,
+        whatsappAiPrompt: true,
+        reviewUrl: true,
+      },
+    });
+    const brand = r?.name ?? 'our restaurant & hotel';
+    const customer = input.customerName?.trim() || 'there';
+    const msg = input.incomingMessage.trim();
+
+    const apiKey = process.env.OPENAI_API_KEY;
+    if (apiKey) {
+      try {
+        const res = await fetch('https://api.openai.com/v1/chat/completions', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${apiKey}`,
+          },
+          body: JSON.stringify({
+            model: 'gpt-4o-mini',
+            messages: [
+              {
+                role: 'system',
+                content:
+                  r?.whatsappAiPrompt?.trim() ||
+                  `You are the polite WhatsApp concierge for ${brand}. Answer guest queries concisely in friendly English/Hinglish.`,
+              },
+              { role: 'user', content: `Customer (${customer}): ${msg}` },
+            ],
+            temperature: 0.6,
+          }),
+        });
+        if (res.ok) {
+          const data = (await res.json()) as {
+            choices?: Array<{ message?: { content?: string } }>;
+          };
+          const reply = data.choices?.[0]?.message?.content?.trim();
+          if (reply) return { reply, source: 'openai', enabled: r?.whatsappAiEnabled ?? false };
+        }
+      } catch {
+        // Fall through to smart rule-based reply
+      }
+    }
+
+    const lower = msg.toLowerCase();
+    let reply = `Namaste ${customer}! Thank you for messaging ${brand}. How can we assist you today — table booking, room availability, or menu details?`;
+    if (lower.includes('menu') || lower.includes('food') || lower.includes('order')) {
+      reply = `Namaste ${customer}! Welcome to ${brand}. You can browse our live menu and place orders directly via our digital QR menu or let us know your table/room number and we'll assist right away!`;
+    } else if (lower.includes('room') || lower.includes('book') || lower.includes('price') || lower.includes('tariff')) {
+      reply = `Namaste ${customer}! Thank you for checking room availability at ${brand}. Please share your check-in & check-out dates and number of guests, and our reception team will confirm the best rate right away.`;
+    } else if (lower.includes('wifi') || lower.includes('password')) {
+      reply = `Hi ${customer}! For Wi-Fi access at ${brand}, please scan the QR code on your table/room card or ask reception for today's guest password.`;
+    } else if (lower.includes('review') || lower.includes('feedback')) {
+      reply = `Thank you ${customer}! We'd love your feedback on ${brand}${r?.reviewUrl ? `: ${r.reviewUrl}` : '.'}`;
+    }
+
+    return { reply, source: 'template', enabled: r?.whatsappAiEnabled ?? false };
   }
 }

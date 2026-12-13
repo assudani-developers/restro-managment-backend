@@ -80,6 +80,17 @@ export class PublicMenuService {
         brandColor: r.brandColor ?? '#7A2E1F',
         accentColor: r.accentColor ?? '#C9973F',
         currency: r.currency,
+        wifiName: branch.wifiName,
+        wifiPassword: branch.wifiPassword,
+        instagramUrl: branch.instagramUrl,
+        facebookUrl: branch.facebookUrl,
+        reviewUrl: r.reviewUrl,
+        stampEnabled: r.stampEnabled,
+        stampTarget: r.stampTarget,
+        stampRewardTitle: r.stampRewardTitle,
+        upiVpa: r.upiVpa,
+        upiPayeeName: r.upiPayeeName,
+        gstPercent: Number(branch.posTaxRatePercent ?? branch.defaultGstPercent ?? 5),
       },
       categories: categories.map((c) => ({
         ...c,
@@ -380,24 +391,32 @@ export class PublicMenuService {
   }
 
   /** "Call waiter" / "Bring the bill". One open request per type per table. */
-  async createRequest(qrToken: string, type: 'WAITER' | 'BILL') {
+  async createRequest(qrToken: string, type: 'WAITER' | 'BILL', note?: string) {
     const table = await this.resolveTable(qrToken);
     const branchId = table.floor.branchId;
     const existing = await this.prisma.tableRequest.findFirst({
       where: { tableId: table.id, type, resolvedAt: null },
     });
-    if (existing) return { ok: true, alreadyRequested: true };
+    if (existing && !note) return { ok: true, alreadyRequested: true };
 
-    const request = await this.prisma.tableRequest.create({
-      data: { branchId, tableId: table.id, type },
-    });
-    this.realtime.emitToBranch(branchId, 'table.request', { id: request.id });
+    const request = existing
+      ? existing
+      : await this.prisma.tableRequest.create({
+          data: { branchId, tableId: table.id, type },
+        });
     const tableName = table.name ?? `Table ${table.number}`;
+    this.realtime.emitToBranch(branchId, 'table.request', {
+      id: request.id,
+      tableName,
+      type,
+      note: note ?? null,
+    });
     try {
       await this.notifications.notifyByPermission(branchId, 'tables.manage', {
         type: type === 'BILL' ? 'table.bill' : 'table.waiter',
-        title:
-          type === 'BILL'
+        title: note
+          ? `${tableName} requested: ${note}`
+          : type === 'BILL'
             ? `${tableName} wants the bill`
             : `${tableName} needs a waiter`,
         body: 'Requested from the table QR code',
@@ -443,6 +462,7 @@ export class PublicMenuService {
       phone: customer.phone,
       email: customer.email,
       loyaltyPoints: points,
+      stamps: customer.stamps ?? 0,
       tier,
       visitCount: customer.orders.length,
       totalSpent: Math.round(totalSpent * 100) / 100,

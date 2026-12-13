@@ -1008,18 +1008,44 @@ export class OrdersService {
     });
   }
 
-  private async editableOrder(branchId: string, orderId: string) {
+  private async verifyOwnerPinForPaidEdit(branchId: string, ownerPin?: string) {
+    if (!ownerPin) {
+      throw new ForbiddenException(
+        'Owner PIN is required to edit a paid or printed bill',
+      );
+    }
+    const branch = await this.prisma.branch.findUnique({
+      where: { id: branchId },
+      include: { restaurant: { select: { deletePinHash: true } } },
+    });
+    const hash = branch?.restaurant?.deletePinHash;
+    if (!hash) {
+      throw new ForbiddenException(
+        'Owner PIN is not configured yet — set it in Settings > Security first',
+      );
+    }
+    const valid = await bcrypt.compare(ownerPin, hash);
+    if (!valid) {
+      throw new ForbiddenException('Incorrect Owner PIN');
+    }
+  }
+
+  private async editableOrder(
+    branchId: string,
+    orderId: string,
+    ownerPin?: string,
+  ) {
     const order = await this.prisma.order.findFirst({
       where: { id: orderId, branchId },
       include: { items: true, payments: { select: { id: true } } },
     });
     if (!order) throw new NotFoundException('Order not found');
+    if (order.status === 'PAID') {
+      await this.verifyOwnerPinForPaidEdit(branchId, ownerPin);
+      return order;
+    }
     if (order.status !== 'OPEN') {
-      throw new BadRequestException(
-        order.status === 'PAID'
-          ? 'This bill is paid and cannot be edited - use Refund to correct it'
-          : 'Only an open bill can be edited',
-      );
+      throw new BadRequestException('Only an open bill can be edited');
     }
     this.assertNoPayments(order);
     return order;
@@ -1043,7 +1069,7 @@ export class OrdersService {
     userId: string,
     dto: UpdateOrderDto,
   ) {
-    const order = await this.editableOrder(branchId, orderId);
+    const order = await this.editableOrder(branchId, orderId, dto.ownerPin);
 
     if (dto.customerId) {
       const customer = await this.prisma.customer.findFirst({
@@ -1150,7 +1176,7 @@ export class OrdersService {
     userId: string,
     dto: UpdateOrderItemDto,
   ) {
-    const order = await this.editableOrder(branchId, orderId);
+    const order = await this.editableOrder(branchId, orderId, dto.ownerPin);
     const item = order.items.find((i) => i.id === itemId);
     if (!item) throw new NotFoundException('Item not found on this bill');
     if (dto.quantity > item.quantity) {
@@ -1197,8 +1223,9 @@ export class OrdersService {
     itemId: string,
     userId: string,
     reason: string,
+    ownerPin?: string,
   ) {
-    const order = await this.editableOrder(branchId, orderId);
+    const order = await this.editableOrder(branchId, orderId, ownerPin);
     const item = order.items.find((i) => i.id === itemId);
     if (!item) throw new NotFoundException('Item not found on this bill');
     if (order.items.length === 1) {
@@ -1728,10 +1755,18 @@ export class OrdersService {
             bill.subtotal - bill.discountAmount - loyaltyDiscountAmount,
           );
           const pointsEarned = Math.floor(netSpend / loyaltyEarnPerCurrency);
-          if (pointsEarned > 0) {
+          const stampIncrement = branch.restaurant.stampEnabled ? 1 : 0;
+          if (pointsEarned > 0 || stampIncrement > 0) {
             await tx.customer.update({
               where: { id: effectiveCustomerId },
-              data: { loyaltyPoints: { increment: pointsEarned } },
+              data: {
+                ...(pointsEarned > 0
+                  ? { loyaltyPoints: { increment: pointsEarned } }
+                  : {}),
+                ...(stampIncrement > 0
+                  ? { stamps: { increment: stampIncrement } }
+                  : {}),
+              },
             });
           }
         }

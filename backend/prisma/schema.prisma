@@ -78,6 +78,13 @@ model Restaurant {
   loyaltyPointValue      Decimal @default(1) @db.Decimal(6, 2)
   loyaltyEarnPerCurrency Int     @default(100)
   deletePinHash          String?
+  reviewUrl              String?
+  stampEnabled           Boolean @default(false)
+  stampTarget            Int     @default(5)
+  stampRewardTitle       String?
+  whatsappAiEnabled      Boolean @default(false)
+  whatsappAiPrompt       String?
+  qrDesign               Json?
 
   isActive  Boolean  @default(true)
   plan      String   @default("ENTERPRISE")
@@ -1127,6 +1134,7 @@ model MenuItem {
   isJain          Boolean    @default(false)
   isHalal         Boolean    @default(false)
   isGlutenFree    Boolean    @default(false)
+  isDairy         Boolean    @default(false)
   spiceLevel      SpiceLevel @default(NONE)
   allergens       String[]   @default([])
 
@@ -1235,6 +1243,7 @@ model Customer {
   notes       String?
 
   loyaltyPoints   Int     @default(0)
+  stamps          Int     @default(0)
   // Opted out of marketing messages; excluded from every campaign audience.
   marketingOptOut Boolean @default(false)
   walletBalance   Decimal @default(0) @db.Decimal(12, 2) // store credit

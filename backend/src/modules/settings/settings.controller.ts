@@ -52,6 +52,40 @@ export class SettingsController {
   }
 
   @Auth('settings.manage')
+  @Get('qr-design')
+  getQrDesign(@CurrentUser() user: SessionUser) {
+    return this.settingsService.getQrDesign(user.restaurantId);
+  }
+
+  @Auth('settings.manage')
+  @Patch('qr-design')
+  updateQrDesign(
+    @CurrentUser() user: SessionUser,
+    @Body() body: Record<string, unknown>,
+  ) {
+    return this.settingsService.updateQrDesign(user.restaurantId, user.id, body);
+  }
+
+  @Auth('settings.manage')
+  @Post('ai-review-reply')
+  generateAiReviewReply(
+    @CurrentUser() user: SessionUser,
+    @Body()
+    body: { guestName?: string; rating?: number; reviewText?: string; tone?: string },
+  ) {
+    return this.settingsService.generateAiReviewReply(user.restaurantId, body);
+  }
+
+  @Auth()
+  @Post('whatsapp-ai-reply')
+  generateWhatsappAiReply(
+    @CurrentUser() user: SessionUser,
+    @Body() body: { customerName?: string; incomingMessage: string },
+  ) {
+    return this.settingsService.generateWhatsappAiReply(user.restaurantId, body);
+  }
+
+  @Auth('settings.manage')
   @Get()
   async get(
     @CurrentUser() user: SessionUser,

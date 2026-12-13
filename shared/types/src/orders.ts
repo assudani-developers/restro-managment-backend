@@ -263,6 +263,7 @@ export const updateOrderSchema = z
     guestCount: z.number().int().min(1).max(100).nullable().optional(),
     notes: z.string().trim().max(500).nullable().optional(),
     customerId: z.string().min(1).nullable().optional(),
+    ownerPin: z.string().trim().min(4).max(32).optional(),
   })
   .refine((v) => Object.keys(v).length > 0, "Nothing to change");
 export type UpdateOrderDto = z.infer<typeof updateOrderSchema>;
@@ -273,11 +274,13 @@ export type UpdateOrderDto = z.infer<typeof updateOrderSchema>;
 export const updateOrderItemSchema = z.object({
   quantity: z.number().int().min(1).max(999),
   reason: z.string().trim().max(200).optional(),
+  ownerPin: z.string().trim().min(4).max(32).optional(),
 });
 export type UpdateOrderItemDto = z.infer<typeof updateOrderItemSchema>;
 
 export const removeOrderItemSchema = z.object({
   reason: z.string().trim().min(1, "A reason is required").max(200),
+  ownerPin: z.string().trim().min(4).max(32).optional(),
 });
 export type RemoveOrderItemDto = z.infer<typeof removeOrderItemSchema>;
 

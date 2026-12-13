@@ -365,12 +365,14 @@ export class OrdersController {
     @Body() body: unknown,
   ) {
     await this.branchAccess.assertAccess(user.restaurantId, branchId, user.id);
+    const dto = body as RemoveOrderItemDto;
     return this.ordersService.removeOrderItem(
       branchId,
       id,
       itemId,
       user.id,
-      (body as RemoveOrderItemDto).reason,
+      dto.reason,
+      dto.ownerPin,
     );
   }
 

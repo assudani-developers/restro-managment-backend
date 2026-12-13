@@ -1016,6 +1016,7 @@ export class McpToolsBuilder {
               isJain: false,
               isHalal: false,
               isGlutenFree: false,
+              isDairy: false,
               spiceLevel: spiceLevel as never,
               allergens: [],
               isActive: true,
