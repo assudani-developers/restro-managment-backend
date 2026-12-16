@@ -37,6 +37,7 @@ export const restaurantSettingsSchema = z.object({
   deletePinRequired: z.boolean().optional(),
   superAdminPinEnforced: z.boolean().optional(),
   globalRoundOffEnabled: z.boolean().optional(),
+  multiGstEnabled: z.boolean().optional(),
   disabledSubFeatures: z.array(z.string().min(1)).optional(),
 });
 export type RestaurantSettingsDto = z.infer<typeof restaurantSettingsSchema>;
@@ -76,6 +77,8 @@ export const branchSettingsSchema = z.object({
     .nullable()
     .optional(),
   printerPort: z.number().int().min(1).max(65535).optional(),
+  printerDarkness: z.enum(["NORMAL", "DARK", "EXTRA_DARK"]).optional(),
+  printerFontScale: z.enum(["COMPACT", "NORMAL", "LARGE"]).optional(),
   posTaxRatePercent: z.number().min(0).max(100).nullable().optional(),
   posTaxLabel: z.string().trim().max(80).nullable().optional(),
   posRoundMode: z.enum(["UP", "DOWN", "EXACT", "NEAREST_RUPEE"]).optional(),

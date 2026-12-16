@@ -187,4 +187,63 @@ export class SettingsController {
     await this.branchAccess.assertAccess(user.restaurantId, branchId, user.id);
     return this.settingsService.setKioskToken(branchId, user.id, action);
   }
+
+  @Auth('settings.manage')
+  @Get('gst-profiles')
+  getGstProfiles(@CurrentUser() user: SessionUser) {
+    return this.settingsService.getGstProfiles(user.restaurantId);
+  }
+
+  @Auth('settings.manage')
+  @Post('gst-profiles')
+  createGstProfile(
+    @CurrentUser() user: SessionUser,
+    @Body()
+    body: {
+      name: string;
+      legalName?: string;
+      gstin: string;
+      address?: string;
+      state?: string;
+      stateCode?: string;
+      invoicePrefix?: string;
+      defaultTaxRate?: number;
+    },
+  ) {
+    return this.settingsService.createGstProfile(user.restaurantId, user.id, body);
+  }
+
+  @Auth('settings.manage')
+  @Patch('gst-profiles/:id')
+  updateGstProfile(
+    @CurrentUser() user: SessionUser,
+    @Param('id') id: string,
+    @Body()
+    body: {
+      name?: string;
+      legalName?: string;
+      gstin?: string;
+      address?: string;
+      state?: string;
+      stateCode?: string;
+      invoicePrefix?: string;
+      defaultTaxRate?: number;
+      isActive?: boolean;
+    },
+  ) {
+    return this.settingsService.updateGstProfile(user.restaurantId, user.id, id, body);
+  }
+
+  @Auth('settings.manage')
+  @Patch('gst-mappings')
+  setGstMappings(
+    @CurrentUser() user: SessionUser,
+    @Body() body: { mappings: Array<{ section: string; gstProfileId: string | null }> },
+  ) {
+    return this.settingsService.setGstSectionMappings(
+      user.restaurantId,
+      user.id,
+      body.mappings ?? [],
+    );
+  }
 }

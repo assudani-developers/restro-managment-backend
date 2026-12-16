@@ -1821,10 +1821,44 @@ export class OrdersService {
         // commit time; Prisma throws P2025 (caught below) for the loser, and
         // the whole transaction — including the gift card debit and loyalty
         // changes already applied above — rolls back with it.
+        // Resolve Multi-GST profile snapshot (immutable on paid invoice)
+        let gstSnapshot: {
+          gstProfileId?: string;
+          gstinSnapshot?: string;
+          businessNameSnapshot?: string;
+          billingAddressSnapshot?: string;
+        } = {};
+        if (branch.restaurant.multiGstEnabled) {
+          const section =
+            order.type === 'ROOM_SERVICE'
+              ? 'ROOM_SERVICE'
+              : order.type === 'COUNTER'
+                ? 'COUNTER'
+                : 'RESTAURANT';
+          const mapping = await tx.gstSectionMapping.findUnique({
+            where: {
+              restaurantId_section: {
+                restaurantId: branch.restaurantId,
+                section,
+              },
+            },
+            include: { gstProfile: true },
+          });
+          if (mapping?.gstProfile?.isActive) {
+            gstSnapshot = {
+              gstProfileId: mapping.gstProfile.id,
+              gstinSnapshot: mapping.gstProfile.gstin,
+              businessNameSnapshot: mapping.gstProfile.name,
+              billingAddressSnapshot: mapping.gstProfile.address ?? undefined,
+            };
+          }
+        }
+
         await tx.order.update({
           where: { id: orderId, status: 'OPEN' },
           data: {
             ...lockedFigures,
+            ...gstSnapshot,
             roundOffAmount: (bill as { roundOffAmount?: number }).roundOffAmount ?? 0,
             status: 'PAID',
             billedAt: new Date(),

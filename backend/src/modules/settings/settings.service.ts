@@ -435,4 +435,134 @@ export class SettingsService {
     });
     return { ok: true };
   }
+
+  // ---- Multi-GST Profiles & Section Mapping ----
+  async getGstProfiles(restaurantId: string) {
+    const [restaurant, profiles, mappings] = await Promise.all([
+      this.prisma.restaurant.findUnique({
+        where: { id: restaurantId },
+        select: { multiGstEnabled: true },
+      }),
+      this.prisma.gstProfile.findMany({
+        where: { restaurantId },
+        orderBy: { createdAt: 'asc' },
+      }),
+      this.prisma.gstSectionMapping.findMany({
+        where: { restaurantId },
+      }),
+    ]);
+    return {
+      multiGstEnabled: restaurant?.multiGstEnabled ?? true,
+      profiles,
+      mappings,
+    };
+  }
+
+  async createGstProfile(
+    restaurantId: string,
+    userId: string,
+    dto: {
+      name: string;
+      legalName?: string;
+      gstin: string;
+      address?: string;
+      state?: string;
+      stateCode?: string;
+      invoicePrefix?: string;
+      defaultTaxRate?: number;
+    },
+  ) {
+    const profile = await this.prisma.gstProfile.create({
+      data: {
+        restaurantId,
+        name: dto.name.trim(),
+        legalName: dto.legalName?.trim() || null,
+        gstin: dto.gstin.trim().toUpperCase(),
+        address: dto.address?.trim() || null,
+        state: dto.state?.trim() || null,
+        stateCode: dto.stateCode?.trim() || null,
+        invoicePrefix: dto.invoicePrefix?.trim() || 'INV',
+        defaultTaxRate: dto.defaultTaxRate ?? 5,
+      },
+    });
+    await this.audit.record({
+      userId,
+      action: 'gst_profile.created',
+      entity: 'GstProfile',
+      entityId: profile.id,
+      metadata: { gstin: profile.gstin, name: profile.name },
+    });
+    return profile;
+  }
+
+  async updateGstProfile(
+    restaurantId: string,
+    userId: string,
+    id: string,
+    dto: {
+      name?: string;
+      legalName?: string;
+      gstin?: string;
+      address?: string;
+      state?: string;
+      stateCode?: string;
+      invoicePrefix?: string;
+      defaultTaxRate?: number;
+      isActive?: boolean;
+    },
+  ) {
+    const existing = await this.prisma.gstProfile.findFirst({
+      where: { id, restaurantId },
+    });
+    if (!existing) throw new NotFoundException('GST profile not found');
+    const updated = await this.prisma.gstProfile.update({
+      where: { id },
+      data: {
+        ...(dto.name !== undefined ? { name: dto.name.trim() } : {}),
+        ...(dto.legalName !== undefined ? { legalName: dto.legalName?.trim() || null } : {}),
+        ...(dto.gstin !== undefined ? { gstin: dto.gstin.trim().toUpperCase() } : {}),
+        ...(dto.address !== undefined ? { address: dto.address?.trim() || null } : {}),
+        ...(dto.state !== undefined ? { state: dto.state?.trim() || null } : {}),
+        ...(dto.stateCode !== undefined ? { stateCode: dto.stateCode?.trim() || null } : {}),
+        ...(dto.invoicePrefix !== undefined ? { invoicePrefix: dto.invoicePrefix?.trim() || 'INV' } : {}),
+        ...(dto.defaultTaxRate !== undefined ? { defaultTaxRate: dto.defaultTaxRate } : {}),
+        ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {}),
+      },
+    });
+    await this.audit.record({
+      userId,
+      action: 'gst_profile.updated',
+      entity: 'GstProfile',
+      entityId: id,
+    });
+    return updated;
+  }
+
+  async setGstSectionMappings(
+    restaurantId: string,
+    userId: string,
+    mappings: Array<{ section: string; gstProfileId: string | null }>,
+  ) {
+    for (const m of mappings) {
+      if (!m.gstProfileId) {
+        await this.prisma.gstSectionMapping.deleteMany({
+          where: { restaurantId, section: m.section },
+        });
+      } else {
+        await this.prisma.gstSectionMapping.upsert({
+          where: { restaurantId_section: { restaurantId, section: m.section } },
+          create: { restaurantId, section: m.section, gstProfileId: m.gstProfileId },
+          update: { gstProfileId: m.gstProfileId },
+        });
+      }
+    }
+    await this.audit.record({
+      userId,
+      action: 'gst_mapping.updated',
+      entity: 'Restaurant',
+      entityId: restaurantId,
+      metadata: { mappings },
+    });
+    return this.getGstProfiles(restaurantId);
+  }
 }

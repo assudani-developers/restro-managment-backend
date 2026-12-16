@@ -88,6 +88,7 @@ model Restaurant {
   deletePinRequired      Boolean  @default(true)
   superAdminPinEnforced  Boolean  @default(false)
   globalRoundOffEnabled  Boolean  @default(true)
+  multiGstEnabled        Boolean  @default(true)
   disabledSubFeatures    String[] @default([])
 
   isActive  Boolean  @default(true)
@@ -102,6 +103,8 @@ model Restaurant {
   webhookEndpoints   WebhookEndpoint[]
   otaIntegrations    OtaIntegration[]
   whatsappTemplates  WhatsappTemplate[]
+  gstProfiles        GstProfile[]
+  gstSectionMappings GstSectionMapping[]
 
   @@map("restaurants")
 }
@@ -198,6 +201,8 @@ model Branch {
   posTaxLabel        String?
   posRoundMode       String   @default("UP")
   roundOffEnabled    Boolean  @default(true)
+  printerDarkness    String   @default("DARK")
+  printerFontScale   String   @default("NORMAL")
   roomTaxRatePercent Decimal? @db.Decimal(5, 2)
   roomTaxMode        String   @default("EXCLUSIVE")
   poolAdultRate      Decimal  @default(300) @db.Decimal(12, 2)
@@ -1417,6 +1422,10 @@ model Order {
   roundOffAmount        Decimal   @default(0) @db.Decimal(12, 2)
   totalAmount           Decimal   @default(0) @db.Decimal(12, 2)
   tokenNumber           Int?
+  gstProfileId          String?
+  gstinSnapshot         String?
+  businessNameSnapshot  String?
+  billingAddressSnapshot String?
   deletedAt             DateTime?
   deletedById           String?
 
@@ -2601,6 +2610,10 @@ model Booking {
   guestIdMaskedNumber String?
   guestIdConsent      Boolean   @default(false)
   guestIdStatus       String    @default("PENDING")
+  gstProfileId        String?
+  gstinSnapshot       String?
+  businessNameSnapshot String?
+  billingAddressSnapshot String?
   deletedAt           DateTime?
   deletedById         String?
 
@@ -2941,4 +2954,40 @@ model GuestQuotation {
   @@unique([branchId, quotationNumber])
   @@index([branchId, createdAt])
   @@map("guest_quotations")
+}
+
+model GstProfile {
+  id             String     @id @default(cuid())
+  restaurantId   String
+  restaurant     Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  name           String // Trade Name
+  legalName      String?
+  gstin          String
+  address        String?
+  state          String?
+  stateCode      String?
+  invoicePrefix  String     @default("INV")
+  nextInvoiceSeq Int        @default(1)
+  defaultTaxRate Decimal    @default(5) @db.Decimal(5, 2)
+  isActive       Boolean    @default(true)
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+
+  mappings GstSectionMapping[]
+
+  @@index([restaurantId])
+  @@map("gst_profiles")
+}
+
+model GstSectionMapping {
+  id           String     @id @default(cuid())
+  restaurantId String
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  section      String // ROOM_BOOKING, RESTAURANT, ROOM_SERVICE, COUNTER, OTHER
+  gstProfileId String
+  gstProfile   GstProfile @relation(fields: [gstProfileId], references: [id], onDelete: Cascade)
+  updatedAt    DateTime   @updatedAt
+
+  @@unique([restaurantId, section])
+  @@map("gst_section_mappings")
 }

@@ -508,4 +508,165 @@ export class AccountingService {
       },
     };
   }
+
+  async getGstProfileReport(
+    restaurantId: string,
+    branchId: string,
+    fromStr?: string,
+    toStr?: string,
+  ) {
+    const today = new Date().toISOString().slice(0, 10);
+    const from = fromStr || today;
+    const to = toStr || today;
+    const tz = await this.time.tzForBranch(branchId);
+    const range = zonedRange(from, to, tz);
+
+    const [profiles, orders, bookings, branch] = await Promise.all([
+      this.prisma.gstProfile.findMany({ where: { restaurantId } }),
+      this.prisma.order.findMany({
+        where: {
+          branchId,
+          deletedAt: null,
+          status: 'PAID',
+          billedAt: range,
+        },
+        select: {
+          id: true,
+          orderNumber: true,
+          type: true,
+          gstProfileId: true,
+          gstinSnapshot: true,
+          businessNameSnapshot: true,
+          totalAmount: true,
+          taxAmount: true,
+          billedAt: true,
+        },
+      }),
+      this.prisma.booking.findMany({
+        where: {
+          branchId,
+          deletedAt: null,
+          status: { not: 'CANCELLED' },
+          createdAt: range,
+        },
+        include: {
+          folio: { select: { type: true, amount: true } },
+        },
+      }),
+      this.prisma.branch.findUnique({
+        where: { id: branchId },
+        select: { gstNumber: true, taxId: true, name: true },
+      }),
+    ]);
+
+    const buckets = new Map<
+      string,
+      {
+        profileId: string;
+        businessName: string;
+        gstin: string;
+        totalSales: number;
+        taxableAmount: number;
+        cgst: number;
+        sgst: number;
+        igst: number;
+        totalGst: number;
+        invoiceCount: number;
+      }
+    >();
+
+    const defaultGstin = branch?.taxId || branch?.gstNumber || 'UNREGISTERED';
+    const defaultName = branch?.name || 'Default Branch';
+
+    for (const p of profiles) {
+      buckets.set(p.id, {
+        profileId: p.id,
+        businessName: p.name,
+        gstin: p.gstin,
+        totalSales: 0,
+        taxableAmount: 0,
+        cgst: 0,
+        sgst: 0,
+        igst: 0,
+        totalGst: 0,
+        invoiceCount: 0,
+      });
+    }
+
+    const addBucket = (
+      id: string | null,
+      name: string | null,
+      gstin: string | null,
+      sales: number,
+      tax: number,
+    ) => {
+      const key = id || 'DEFAULT';
+      if (!buckets.has(key)) {
+        buckets.set(key, {
+          profileId: key,
+          businessName: name || defaultName,
+          gstin: gstin || defaultGstin,
+          totalSales: 0,
+          taxableAmount: 0,
+          cgst: 0,
+          sgst: 0,
+          igst: 0,
+          totalGst: 0,
+          invoiceCount: 0,
+        });
+      }
+      const b = buckets.get(key)!;
+      b.totalSales = round2(b.totalSales + sales);
+      b.totalGst = round2(b.totalGst + tax);
+      b.taxableAmount = round2(b.taxableAmount + Math.max(0, sales - tax));
+      const half = round2(tax / 2);
+      b.cgst = round2(b.cgst + half);
+      b.sgst = round2(b.sgst + (tax - half));
+      b.invoiceCount += 1;
+    };
+
+    for (const o of orders) {
+      addBucket(
+        o.gstProfileId,
+        o.businessNameSnapshot,
+        o.gstinSnapshot,
+        Number(o.totalAmount),
+        Number(o.taxAmount),
+      );
+    }
+
+    for (const bk of bookings) {
+      let charges = 0;
+      let disc = 0;
+      let tax = 0;
+      for (const f of bk.folio) {
+        const amt = Number(f.amount);
+        if (f.type === 'DISCOUNT') disc += amt;
+        else if (f.type !== 'PAYMENT' && f.type !== 'REFUND') {
+          charges += amt;
+          if (f.type === 'TAX') tax += amt;
+        }
+      }
+      const net = Math.max(0, charges - disc);
+      if (net > 0 || tax > 0) {
+        addBucket(bk.gstProfileId, bk.businessNameSnapshot, bk.gstinSnapshot, net, tax);
+      }
+    }
+
+    const rows = [...buckets.values()];
+    const consolidated = rows.reduce(
+      (acc, r) => ({
+        totalSales: round2(acc.totalSales + r.totalSales),
+        taxableAmount: round2(acc.taxableAmount + r.taxableAmount),
+        cgst: round2(acc.cgst + r.cgst),
+        sgst: round2(acc.sgst + r.sgst),
+        igst: round2(acc.igst + r.igst),
+        totalGst: round2(acc.totalGst + r.totalGst),
+        invoiceCount: acc.invoiceCount + r.invoiceCount,
+      }),
+      { totalSales: 0, taxableAmount: 0, cgst: 0, sgst: 0, igst: 0, totalGst: 0, invoiceCount: 0 },
+    );
+
+    return { from, to, profiles: rows, consolidated };
+  }
 }

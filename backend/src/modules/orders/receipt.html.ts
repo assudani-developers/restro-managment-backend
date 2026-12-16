@@ -45,6 +45,10 @@ interface ReceiptOrder {
   verifactu?: ReceiptVerifactu | null;
   orderNumber: string;
   type: string;
+  tokenNumber?: number | null;
+  gstinSnapshot?: string | null;
+  businessNameSnapshot?: string | null;
+  billingAddressSnapshot?: string | null;
   createdAt: Date;
   table: { label: string } | null;
   customer: { name: string; phone: string | null } | null;
@@ -202,20 +206,21 @@ export function buildReceiptHtml({
 <style>
   * { box-sizing: border-box; }
   html { margin: 0; }
-  body { font-family: -apple-system, Segoe UI, Roboto, Arial, sans-serif; margin: 0; padding: 4mm; color: #111; width: 80mm; }
+  body { font-family: -apple-system, Segoe UI, Roboto, Arial, sans-serif; margin: 0; padding: 4mm; color: #000; width: 80mm; font-weight: 600; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   p { margin: 0 0 3px; }
   .receipt { width: 100%; margin: 0; }
-  h1 { font-size: 15px; text-align: center; margin: 0 0 2px; }
+  h1 { font-size: 16px; font-weight: 800; text-align: center; margin: 0 0 2px; color: #000; }
   .center { text-align: center; }
-  .muted { color: #555; font-size: 11px; line-height: 1.35; }
-  .rule { border: none; border-top: 1px dashed #999; margin: 5px 0; }
-  table { width: 100%; border-collapse: collapse; font-size: 12px; }
-  th { text-align: left; font-size: 10px; text-transform: uppercase; color: #777; padding-bottom: 2px; }
-  td { padding: 1px 0; vertical-align: top; word-break: break-word; }
-  .num { text-align: right; white-space: nowrap; padding-left: 6px; }
-  .sub { font-size: 10px; color: #777; }
-  .totals td { padding: 1px 0; }
-  .grand td { font-weight: 700; font-size: 13px; border-top: 1px solid #111; padding-top: 3px; }
+  .muted { color: #000; font-size: 12px; font-weight: 600; line-height: 1.4; }
+  .highlight { color: #000; font-size: 13px; font-weight: 800; }
+  .rule { border: none; border-top: 1px dashed #000; margin: 5px 0; }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; font-weight: 600; color: #000; }
+  th { text-align: left; font-size: 11px; font-weight: 800; text-transform: uppercase; color: #000; padding-bottom: 3px; border-bottom: 1px solid #000; }
+  td { padding: 2px 0; vertical-align: top; word-break: break-word; color: #000; }
+  .num { text-align: right; white-space: nowrap; padding-left: 6px; font-weight: 700; }
+  .sub { font-size: 11px; font-weight: 600; color: #000; }
+  .totals td { padding: 2px 0; font-weight: 700; color: #000; }
+  .grand td { font-weight: 800; font-size: 14px; border-top: 1.5px solid #000; padding-top: 4px; color: #000; }
   .vf { text-align: center; font-size: 11px; }
   .vf svg { display: block; margin: 4px auto; }
   .upi { text-align: center; font-size: 11px; margin: 4px 0; }
@@ -233,18 +238,18 @@ export function buildReceiptHtml({
     window.addEventListener('message', function (e) { if (e.data === 'print') window.print(); });
   </script>
   <div class="receipt">
-    <h1>${esc(restaurantName)}</h1>
+    <h1>${esc(order.businessNameSnapshot || restaurantName)}</h1>
     <p class="center muted">
-      ${esc(branch.name)}${branch.address ? `<br>${esc(branch.address)}` : ''}
+      ${esc(branch.name)}${(order.billingAddressSnapshot || branch.address) ? `<br>${esc(order.billingAddressSnapshot || branch.address)}` : ''}
       ${branch.phone ? `<br>Ph: ${esc(branch.phone)}` : ''}
-      ${taxIdValue ? `<br>${esc(taxIdLabel)}: ${esc(taxIdValue)}` : ''}
+      ${(order.gstinSnapshot || taxIdValue) ? `<br><span class="highlight">${esc(taxIdLabel)}: ${esc(order.gstinSnapshot || taxIdValue)}</span>` : ''}
     </p>
     <hr class="rule">
     <p class="muted">
       ${esc(dateStr)}<br>
-      Order: #${esc(order.orderNumber)} · ${esc(order.type.replace('_', ' '))}
-      ${order.table ? `<br>Table: ${esc(order.table.label)}` : ''}
-      ${order.customer ? `<br>Guest: ${esc(order.customer.name)}${order.customer.phone ? ` · ${esc(order.customer.phone)}` : ''}` : ''}
+      <span class="highlight">Order: #${esc(order.orderNumber)} · ${esc(order.type.replace('_', ' '))}${order.tokenNumber ? ` · TOKEN #${order.tokenNumber}` : ''}</span>
+      ${order.table ? `<br><span class="highlight">Table: ${esc(order.table.label)}</span>` : ''}
+      ${order.customer ? `<br><strong>Guest: ${esc(order.customer.name)}${order.customer.phone ? ` · ${esc(order.customer.phone)}` : ''}</strong>` : ''}
     </p>
     <hr class="rule">
     <table>

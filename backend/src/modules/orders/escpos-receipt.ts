@@ -61,6 +61,10 @@ export interface EscposReceiptOrder {
   verifactu?: ReceiptVerifactu | null;
   orderNumber: string;
   type: string;
+  tokenNumber?: number | null;
+  gstinSnapshot?: string | null;
+  businessNameSnapshot?: string | null;
+  billingAddressSnapshot?: string | null;
   createdAt: Date;
   table: { label: string } | null;
   customer: { name: string; phone: string | null } | null;
@@ -149,12 +153,14 @@ export function buildReceiptEscPosJob({
     (branch.taxRegime === 'INDIA_GST' ? branch.gstNumber : null);
   const taxIdLabel = resolveTaxIdLabel(branch.taxRegime);
 
-  w.text(restaurantName, { align: 'center', bold: true, size: 'big' });
-  w.text(branch.name, { align: 'center' });
-  if (branch.address) w.text(branch.address, { align: 'center' });
-  if (branch.phone) w.text(`Ph: ${branch.phone}`, { align: 'center' });
-  if (taxIdValue) {
-    w.text(`${taxIdLabel}: ${taxIdValue}`, { align: 'center' });
+  w.text(order.businessNameSnapshot || restaurantName, { align: 'center', bold: true, size: 'big' });
+  w.text(branch.name, { align: 'center', bold: true });
+  if (order.billingAddressSnapshot || branch.address) {
+    w.text(order.billingAddressSnapshot || branch.address!, { align: 'center' });
+  }
+  if (branch.phone) w.text(`Ph: ${branch.phone}`, { align: 'center', bold: true });
+  if (order.gstinSnapshot || taxIdValue) {
+    w.text(`${taxIdLabel}: ${order.gstinSnapshot || taxIdValue}`, { align: 'center', bold: true });
   }
   if (branch.upiVpa && order.totalAmount > 0) {
     const qrAmount =
@@ -175,12 +181,16 @@ export function buildReceiptEscPosJob({
   }
 
   w.rule();
-  w.text(stamp(order.createdAt, { timeZone, locale }));
-  w.text(`Order: #${order.orderNumber} - ${order.type.replace('_', ' ')}`);
-  if (order.table) w.text(`Table: ${order.table.label}`);
+  w.text(stamp(order.createdAt, { timeZone, locale }), { bold: true });
+  w.text(
+    `Order: #${order.orderNumber} - ${order.type.replace('_', ' ')}${order.tokenNumber ? ` | TOKEN #${order.tokenNumber}` : ''}`,
+    { bold: true },
+  );
+  if (order.table) w.text(`Table: ${order.table.label}`, { bold: true });
   if (order.customer) {
     w.text(
       `Guest: ${order.customer.name}${order.customer.phone ? ` - ${order.customer.phone}` : ''}`,
+      { bold: true },
     );
   }
   w.rule();
@@ -202,15 +212,15 @@ export function buildReceiptEscPosJob({
       const rates = [...new Set(order.items.map((i) => Number(i.taxRateSnapshot)).filter((r) => r > 0))];
       const halfRate = rates.length === 1 ? rates[0] / 2 : null;
       const half = Math.round((order.taxAmount / 2 + Number.EPSILON) * 100) / 100;
-      w.row(halfRate !== null ? `CGST (${halfRate}%)` : 'CGST', money(half));
-      w.row(halfRate !== null ? `SGST (${halfRate}%)` : 'SGST', money(order.taxAmount - half));
+      w.row(halfRate !== null ? `CGST (${halfRate}%)` : 'CGST', money(half), { bold: true });
+      w.row(halfRate !== null ? `SGST (${halfRate}%)` : 'SGST', money(order.taxAmount - half), { bold: true });
     } else {
-      w.row(branch.taxMode === 'EXCLUSIVE' ? taxLabel : `${taxLabel} (incl.)`, money(order.taxAmount));
+      w.row(branch.taxMode === 'EXCLUSIVE' ? taxLabel : `${taxLabel} (incl.)`, money(order.taxAmount), { bold: true });
     }
   };
 
   if (branch.taxMode === 'EXCLUSIVE') {
-    w.row('Subtotal', money(order.subtotal - order.taxAmount));
+    w.row('Subtotal', money(order.subtotal - order.taxAmount), { bold: true });
     if (order.discountAmount > 0) {
       w.row(
         discountLabel(order.discountPercent),
@@ -307,6 +317,10 @@ export function buildReceiptEscPosJob({
 export interface EscposKotOrder {
   orderNumber: string;
   type: string;
+  tokenNumber?: number | null;
+  gstinSnapshot?: string | null;
+  businessNameSnapshot?: string | null;
+  billingAddressSnapshot?: string | null;
   createdAt: Date;
   table: { label: string } | null;
   customer: { name: string } | null;
