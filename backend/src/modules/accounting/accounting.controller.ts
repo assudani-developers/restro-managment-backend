@@ -184,4 +184,16 @@ export class AccountingController {
   ) {
     return this.accounting.branchOverview(u.restaurantId, from, to);
   }
+
+  @Auth('accounting.manage')
+  @Get('complete-summary')
+  async completeSummary(
+    @CurrentUser() u: SessionUser,
+    @Query('branchId') branchId: string,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+  ) {
+    await this.access(u, branchId);
+    return this.accounting.getCompleteFinancialSummary(branchId, from, to);
+  }
 }

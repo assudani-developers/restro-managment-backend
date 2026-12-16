@@ -277,26 +277,49 @@ export class HotelPublicService {
 
   async uploadStayDocument(
     guestToken: string,
-    dto: { guestIdType?: string | null; guestIdNumber?: string | null; documentUrl?: string | null },
+    dto: {
+      guestIdType?: string | null;
+      guestIdNumber?: string | null;
+      guestIdConsent?: boolean;
+      slot?: 'front' | 'back' | 'pdf';
+      documentUrl?: string | null;
+    },
   ) {
     const b = await this.prisma.booking.findUnique({ where: { guestToken } });
     if (!b) throw new NotFoundException('This link is not valid');
     if (b.status === 'CANCELLED' || b.status === 'NO_SHOW') {
       throw new BadRequestException('Booking is not active');
     }
+    const rawNum = dto.guestIdNumber?.trim();
+    const digits = rawNum?.replace(/\D/g, '') ?? '';
+    const masked =
+      digits.length === 12
+        ? `XXXX-XXXX-${digits.slice(-4)}`
+        : rawNum || undefined;
+    const slot = dto.slot ?? 'front';
+
     const updated = await this.prisma.booking.update({
       where: { id: b.id },
       data: {
         ...(dto.guestIdType !== undefined ? { guestIdType: dto.guestIdType || null } : {}),
-        ...(dto.guestIdNumber !== undefined ? { guestIdNumber: dto.guestIdNumber || null } : {}),
-        ...(dto.documentUrl ? { guestIdDocumentUrl: dto.documentUrl } : {}),
+        ...(rawNum !== undefined ? { guestIdNumber: masked ?? null, guestIdMaskedNumber: masked ?? null } : {}),
+        ...(dto.guestIdConsent !== undefined ? { guestIdConsent: dto.guestIdConsent } : {}),
+        ...(dto.documentUrl && slot === 'front' ? { guestIdFrontUrl: dto.documentUrl, guestIdDocumentUrl: dto.documentUrl } : {}),
+        ...(dto.documentUrl && slot === 'back' ? { guestIdBackUrl: dto.documentUrl } : {}),
+        ...(dto.documentUrl && slot === 'pdf' ? { guestIdPdfUrl: dto.documentUrl } : {}),
+        guestIdStatus: 'RECEIVED',
       },
     });
     return {
       ok: true,
       guestIdType: updated.guestIdType,
       guestIdNumber: updated.guestIdNumber,
+      guestIdMaskedNumber: updated.guestIdMaskedNumber,
       guestIdDocumentUrl: updated.guestIdDocumentUrl,
+      guestIdFrontUrl: updated.guestIdFrontUrl,
+      guestIdBackUrl: updated.guestIdBackUrl,
+      guestIdPdfUrl: updated.guestIdPdfUrl,
+      guestIdStatus: updated.guestIdStatus,
     };
   }
 
@@ -339,7 +362,13 @@ export class HotelPublicService {
         guestName: b.guestName,
         guestIdType: b.guestIdType,
         guestIdNumber: b.guestIdNumber,
+        guestIdMaskedNumber: b.guestIdMaskedNumber,
         guestIdDocumentUrl: b.guestIdDocumentUrl,
+        guestIdFrontUrl: b.guestIdFrontUrl,
+        guestIdBackUrl: b.guestIdBackUrl,
+        guestIdPdfUrl: b.guestIdPdfUrl,
+        guestIdConsent: b.guestIdConsent,
+        guestIdStatus: b.guestIdStatus,
         checkIn: b.checkIn.toISOString().slice(0, 10),
         checkOut: b.checkOut.toISOString().slice(0, 10),
         nights: b.nights,

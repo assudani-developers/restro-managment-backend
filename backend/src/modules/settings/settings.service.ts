@@ -369,4 +369,70 @@ export class SettingsService {
 
     return { reply, source: 'template', enabled: r?.whatsappAiEnabled ?? false };
   }
+
+  async listDeletedRecords(branchId: string) {
+    const [orders, bookings, rooms, customers] = await Promise.all([
+      this.prisma.order.findMany({
+        where: { branchId, deletedAt: { not: null } },
+        select: { id: true, orderNumber: true, totalAmount: true, deletedAt: true },
+        orderBy: { deletedAt: 'desc' },
+        take: 50,
+      }),
+      this.prisma.booking.findMany({
+        where: { branchId, deletedAt: { not: null } },
+        select: { id: true, code: true, guestName: true, deletedAt: true },
+        orderBy: { deletedAt: 'desc' },
+        take: 50,
+      }),
+      this.prisma.room.findMany({
+        where: { branchId, deletedAt: { not: null } },
+        select: { id: true, number: true, deletedAt: true },
+        orderBy: { deletedAt: 'desc' },
+        take: 50,
+      }),
+      this.prisma.customer.findMany({
+        where: { branchId, deletedAt: { not: null } },
+        select: { id: true, name: true, phone: true, deletedAt: true },
+        orderBy: { deletedAt: 'desc' },
+        take: 50,
+      }),
+    ]);
+    return { orders, bookings, rooms, customers };
+  }
+
+  async restoreDeletedRecord(
+    branchId: string,
+    userId: string,
+    entity: 'order' | 'booking' | 'room' | 'customer',
+    id: string,
+  ) {
+    if (entity === 'order') {
+      await this.prisma.order.updateMany({
+        where: { id, branchId },
+        data: { deletedAt: null, deletedById: null },
+      });
+    } else if (entity === 'booking') {
+      await this.prisma.booking.updateMany({
+        where: { id, branchId },
+        data: { deletedAt: null, deletedById: null },
+      });
+    } else if (entity === 'room') {
+      await this.prisma.room.updateMany({
+        where: { id, branchId },
+        data: { deletedAt: null, deletedById: null, isActive: true },
+      });
+    } else if (entity === 'customer') {
+      await this.prisma.customer.updateMany({
+        where: { id, branchId },
+        data: { deletedAt: null, deletedById: null },
+      });
+    }
+    await this.audit.record({
+      userId,
+      action: `record.restored.${entity}`,
+      entity,
+      entityId: id,
+    });
+    return { ok: true };
+  }
 }

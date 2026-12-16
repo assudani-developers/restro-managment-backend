@@ -12,6 +12,7 @@ import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
 import { BranchAccessService } from '../../common/services/branch-access.service';
 import { assertValidImageSignature, imageUploadOptions } from '../../common/upload/image-upload.config';
 import { HotelNotifyService } from './hotel-notify.service';
+import { HotelEnterpriseService } from './hotel-enterprise.service';
 import { HotelPublicService } from './hotel-public.service';
 import { HotelResortService } from './hotel-resort.service';
 import { HotelService } from './hotel.service';
@@ -26,8 +27,111 @@ export class HotelController {
     private readonly hotel: HotelService,
     private readonly resort: HotelResortService,
     private readonly notify: HotelNotifyService,
+    private readonly enterprise: HotelEnterpriseService,
     private readonly access: BranchAccessService,
   ) {}
+
+  // ---- OTA Integrations ----
+  @Auth('settings.manage')
+  @Get('ota-integrations')
+  listOta(@CurrentUser() u: SessionUser) {
+    return this.enterprise.listOta(u.restaurantId);
+  }
+
+  @Auth('settings.manage')
+  @Put('ota-integrations')
+  upsertOta(
+    @CurrentUser() u: SessionUser,
+    @Body()
+    dto: {
+      provider: string;
+      displayName: string;
+      isEnabled: boolean;
+      apiKey?: string;
+      clientId?: string;
+      secretKey?: string;
+      propertyCode?: string;
+      webhookUrl?: string;
+    },
+  ) {
+    return this.enterprise.upsertOta(u.restaurantId, u.id, dto);
+  }
+
+  @Auth('settings.manage')
+  @Post('ota-integrations/:id/test')
+  testOta(@CurrentUser() u: SessionUser, @Param('id') id: string) {
+    return this.enterprise.testOta(u.restaurantId, id);
+  }
+
+  @Auth('settings.manage')
+  @Get('ota-integrations/logs')
+  listOtaLogs(@CurrentUser() u: SessionUser, @Query('integrationId') integrationId?: string) {
+    return this.enterprise.listOtaLogs(u.restaurantId, integrationId);
+  }
+
+  // ---- WhatsApp Custom Templates ----
+  @Auth('settings.manage')
+  @Get('whatsapp-templates')
+  getWhatsappTemplates(@CurrentUser() u: SessionUser) {
+    return this.enterprise.getWhatsappTemplates(u.restaurantId);
+  }
+
+  @Auth('settings.manage')
+  @Put('whatsapp-templates')
+  upsertWhatsappTemplate(
+    @CurrentUser() u: SessionUser,
+    @Body() dto: { eventKey: string; name: string; body: string; isActive: boolean },
+  ) {
+    return this.enterprise.upsertWhatsappTemplate(u.restaurantId, u.id, dto);
+  }
+
+  // ---- Guest Quotations ----
+  @Auth()
+  @Get('quotations')
+  async listQuotations(@CurrentUser() u: SessionUser, @Query('branchId') b: string) {
+    await this.ok(u, b);
+    return this.enterprise.listQuotations(b);
+  }
+
+  @Auth()
+  @Post('quotations')
+  async createQuotation(
+    @CurrentUser() u: SessionUser,
+    @Query('branchId') b: string,
+    @Body()
+    dto: {
+      guestName: string;
+      guestPhone?: string;
+      guestEmail?: string;
+      checkIn?: string;
+      checkOut?: string;
+      nights?: number;
+      adults?: number;
+      children?: number;
+      items: Array<{ description: string; qty: number; rate: number; amount: number }>;
+      subtotal: number;
+      discountAmount?: number;
+      taxAmount?: number;
+      roundOffAmount?: number;
+      totalAmount: number;
+      notes?: string;
+    },
+  ) {
+    await this.ok(u, b);
+    return this.enterprise.createQuotation(b, u.id, dto);
+  }
+
+  @Auth()
+  @Patch('quotations/:id')
+  async updateQuotationStatus(
+    @CurrentUser() u: SessionUser,
+    @Query('branchId') b: string,
+    @Param('id') id: string,
+    @Body() dto: { status: string; bookingId?: string },
+  ) {
+    await this.ok(u, b);
+    return this.enterprise.updateQuotationStatus(b, id, dto.status, dto.bookingId);
+  }
 
   private async ok(user: SessionUser, branchId: string) {
     await this.access.assertAccess(user.restaurantId, branchId, user.id);
@@ -573,15 +677,25 @@ export class HotelPublicController {
   uploadStayDocument(
     @Param('guestToken') t: string,
     @UploadedFile() file?: Express.Multer.File,
-    @Body() form?: { guestIdType?: string; guestIdNumber?: string },
+    @Body()
+    form?: {
+      guestIdType?: string;
+      guestIdNumber?: string;
+      guestIdConsent?: string | boolean;
+      slot?: 'front' | 'back' | 'pdf';
+    },
   ) {
     if (!file && !form?.guestIdNumber) {
-      throw new BadRequestException('Please upload an ID photo or enter your ID number');
+      throw new BadRequestException('Please upload an ID photo/PDF or enter your ID number');
     }
-    if (file) assertValidImageSignature(file.path);
+    if (file && file.mimetype !== 'application/pdf') {
+      assertValidImageSignature(file.path);
+    }
     return this.pub.uploadStayDocument(t, {
       guestIdType: form?.guestIdType,
       guestIdNumber: form?.guestIdNumber,
+      guestIdConsent: form?.guestIdConsent === true || form?.guestIdConsent === 'true',
+      slot: form?.slot,
       documentUrl: file ? `/api/uploads/${file.filename}` : null,
     });
   }

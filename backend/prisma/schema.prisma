@@ -82,9 +82,13 @@ model Restaurant {
   stampEnabled           Boolean @default(false)
   stampTarget            Int     @default(5)
   stampRewardTitle       String?
-  whatsappAiEnabled      Boolean @default(false)
+  whatsappAiEnabled      Boolean  @default(false)
   whatsappAiPrompt       String?
   qrDesign               Json?
+  deletePinRequired      Boolean  @default(true)
+  superAdminPinEnforced  Boolean  @default(false)
+  globalRoundOffEnabled  Boolean  @default(true)
+  disabledSubFeatures    String[] @default([])
 
   isActive  Boolean  @default(true)
   plan      String   @default("ENTERPRISE")
@@ -96,6 +100,8 @@ model Restaurant {
   users              User[]
   integrationApiKeys IntegrationApiKey[]
   webhookEndpoints   WebhookEndpoint[]
+  otaIntegrations    OtaIntegration[]
+  whatsappTemplates  WhatsappTemplate[]
 
   @@map("restaurants")
 }
@@ -191,6 +197,7 @@ model Branch {
   posTaxRatePercent  Decimal? @db.Decimal(5, 2)
   posTaxLabel        String?
   posRoundMode       String   @default("UP")
+  roundOffEnabled    Boolean  @default(true)
   roomTaxRatePercent Decimal? @db.Decimal(5, 2)
   roomTaxMode        String   @default("EXCLUSIVE")
   poolAdultRate      Decimal  @default(300) @db.Decimal(12, 2)
@@ -1245,8 +1252,10 @@ model Customer {
   loyaltyPoints   Int     @default(0)
   stamps          Int     @default(0)
   // Opted out of marketing messages; excluded from every campaign audience.
-  marketingOptOut Boolean @default(false)
-  walletBalance   Decimal @default(0) @db.Decimal(12, 2) // store credit
+  marketingOptOut Boolean   @default(false)
+  walletBalance   Decimal   @default(0) @db.Decimal(12, 2) // store credit
+  deletedAt       DateTime?
+  deletedById     String?
 
   createdAt DateTime   @default(now())
   orders    Order[]
@@ -1315,6 +1324,7 @@ enum OrderType {
   KIOSK
   PHONE
   ROOM_SERVICE
+  COUNTER
 }
 
 enum OrderStatus {
@@ -1403,8 +1413,12 @@ model Order {
   taxLabelOverride      String?
   tipAmount             Decimal @default(0) @db.Decimal(12, 2)
   loyaltyPointsRedeemed Int     @default(0)
-  loyaltyDiscountAmount Decimal @default(0) @db.Decimal(12, 2)
-  totalAmount           Decimal @default(0) @db.Decimal(12, 2)
+  loyaltyDiscountAmount Decimal   @default(0) @db.Decimal(12, 2)
+  roundOffAmount        Decimal   @default(0) @db.Decimal(12, 2)
+  totalAmount           Decimal   @default(0) @db.Decimal(12, 2)
+  tokenNumber           Int?
+  deletedAt             DateTime?
+  deletedById           String?
 
   notes         String?
   cancelReason  String?
@@ -2014,6 +2028,8 @@ model Promotion {
   startMinute Int
   endMinute   Int
   isActive    Boolean      @default(true)
+  deletedAt   DateTime?
+  deletedById String?
   createdAt   DateTime     @default(now())
 
   @@index([branchId, isActive])
@@ -2510,6 +2526,8 @@ model Room {
   // Opaque token printed in the in-room QR (room service menu, bill, facilities).
   qrToken     String       @unique
   isActive    Boolean      @default(true)
+  deletedAt   DateTime?
+  deletedById String?
   createdAt   DateTime     @default(now())
   updatedAt   DateTime     @updatedAt
 
@@ -2574,8 +2592,17 @@ model Booking {
   // Rate snapshot at booking time.
   roomRate       Decimal @db.Decimal(12, 2)
   mealRate       Decimal @default(0) @db.Decimal(12, 2)
-  taxRatePercent Decimal @default(12) @db.Decimal(5, 2)
-  discountAmount Decimal @default(0) @db.Decimal(12, 2)
+  taxRatePercent      Decimal   @default(12) @db.Decimal(5, 2)
+  discountAmount      Decimal   @default(0) @db.Decimal(12, 2)
+  roundOffAmount      Decimal   @default(0) @db.Decimal(12, 2)
+  guestIdFrontUrl     String?
+  guestIdBackUrl      String?
+  guestIdPdfUrl       String?
+  guestIdMaskedNumber String?
+  guestIdConsent      Boolean   @default(false)
+  guestIdStatus       String    @default("PENDING")
+  deletedAt           DateTime?
+  deletedById         String?
 
   // Secure guest-portal link token and the PIN a guest types to charge
   // room-service orders to this folio from the in-room QR.
@@ -2830,4 +2857,88 @@ model WhatsappSettings {
   updatedAt     DateTime @updatedAt
 
   @@map("whatsapp_settings")
+}
+
+model OtaIntegration {
+  id           String       @id @default(cuid())
+  restaurantId String
+  restaurant   Restaurant   @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  provider     String // MAKEMYTRIP, GOIBIBO, BOOKING_COM, AGODA, EXPEDIA, CUSTOM
+  displayName  String
+  isEnabled    Boolean      @default(false)
+  status       String       @default("DISCONNECTED") // CONNECTED, DISCONNECTED, ERROR
+  apiKey       String?
+  clientId     String?
+  secretKey    String?
+  propertyCode String?
+  webhookUrl   String?
+  lastSyncAt   DateTime?
+  lastError    String?
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  logs OtaSyncLog[]
+
+  @@unique([restaurantId, provider])
+  @@map("ota_integrations")
+}
+
+model OtaSyncLog {
+  id            String         @id @default(cuid())
+  integrationId String
+  integration   OtaIntegration @relation(fields: [integrationId], references: [id], onDelete: Cascade)
+  restaurantId  String
+  action        String
+  status        String         @default("SUCCESS") // SUCCESS, ERROR
+  message       String
+  payload       Json?
+  createdAt     DateTime       @default(now())
+
+  @@index([integrationId, createdAt])
+  @@index([restaurantId, createdAt])
+  @@map("ota_sync_logs")
+}
+
+model WhatsappTemplate {
+  id           String     @id @default(cuid())
+  restaurantId String
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  eventKey     String // BOOKING_CONFIRMED, GUEST_WELCOME, CHECK_IN, CHECK_OUT, PAYMENT_RECEIVED, INVOICE_SHARE, BOOKING_REMINDER, MENU_SHARE, REVIEW_LINK
+  name         String
+  body         String
+  isActive     Boolean    @default(true)
+  updatedAt    DateTime   @updatedAt
+
+  @@unique([restaurantId, eventKey])
+  @@map("whatsapp_templates")
+}
+
+model GuestQuotation {
+  id              String    @id @default(cuid())
+  branchId        String
+  quotationNumber String
+  guestName       String
+  guestPhone      String?
+  guestEmail      String?
+  checkIn         DateTime?
+  checkOut        DateTime?
+  nights          Int       @default(1)
+  adults          Int       @default(2)
+  children        Int       @default(0)
+  items           Json      @default("[]")
+  subtotal        Decimal   @default(0) @db.Decimal(12, 2)
+  discountAmount  Decimal   @default(0) @db.Decimal(12, 2)
+  taxAmount       Decimal   @default(0) @db.Decimal(12, 2)
+  roundOffAmount  Decimal   @default(0) @db.Decimal(12, 2)
+  totalAmount     Decimal   @default(0) @db.Decimal(12, 2)
+  notes           String?
+  status          String    @default("DRAFT") // DRAFT, SENT, ACCEPTED, CONVERTED
+  bookingId       String?
+  createdById     String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@unique([branchId, quotationNumber])
+  @@index([branchId, createdAt])
+  @@map("guest_quotations")
 }

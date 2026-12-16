@@ -34,6 +34,10 @@ export const restaurantSettingsSchema = z.object({
   whatsappAiEnabled: z.boolean().optional(),
   whatsappAiPrompt: z.string().max(2000).optional().nullable(),
   qrDesign: z.record(z.string(), z.unknown()).optional().nullable(),
+  deletePinRequired: z.boolean().optional(),
+  superAdminPinEnforced: z.boolean().optional(),
+  globalRoundOffEnabled: z.boolean().optional(),
+  disabledSubFeatures: z.array(z.string().min(1)).optional(),
 });
 export type RestaurantSettingsDto = z.infer<typeof restaurantSettingsSchema>;
 
@@ -74,7 +78,8 @@ export const branchSettingsSchema = z.object({
   printerPort: z.number().int().min(1).max(65535).optional(),
   posTaxRatePercent: z.number().min(0).max(100).nullable().optional(),
   posTaxLabel: z.string().trim().max(80).nullable().optional(),
-  posRoundMode: z.enum(["UP", "DOWN", "EXACT"]).optional(),
+  posRoundMode: z.enum(["UP", "DOWN", "EXACT", "NEAREST_RUPEE"]).optional(),
+  roundOffEnabled: z.boolean().optional(),
   roomTaxRatePercent: z.number().min(0).max(100).nullable().optional(),
   roomTaxMode: z.enum(["EXCLUSIVE", "INCLUSIVE"]).optional(),
 });

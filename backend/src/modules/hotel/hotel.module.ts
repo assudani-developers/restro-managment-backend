@@ -7,6 +7,7 @@ import { PublicModule } from '../public/public.module';
 import { HotelController, HotelPublicController } from './hotel.controller';
 import { IcalController } from './ical.controller';
 import { HotelNotifyService } from './hotel-notify.service';
+import { HotelEnterpriseService } from './hotel-enterprise.service';
 import { HotelPublicService } from './hotel-public.service';
 import { HotelResortService } from './hotel-resort.service';
 import { HotelService } from './hotel.service';
@@ -14,7 +15,7 @@ import { HotelService } from './hotel.service';
 @Module({
   imports: [OrdersModule, NotificationsModule, PublicModule, WhatsappModule],
   controllers: [HotelController, HotelPublicController, IcalController],
-  providers: [HotelService, HotelResortService, HotelNotifyService, HotelPublicService, BranchAccessService],
+  providers: [HotelService, HotelResortService, HotelNotifyService, HotelPublicService, HotelEnterpriseService, BranchAccessService],
   exports: [HotelService],
 })
 export class HotelModule {}

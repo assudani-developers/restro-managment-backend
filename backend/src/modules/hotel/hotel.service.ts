@@ -1387,15 +1387,15 @@ export class HotelService {
     const [rooms, bookings, folioPays, folioCharges, orderPays, events, pool, orders] = await Promise.all([
       this.prisma.room.findMany({ where: { branchId, isActive: true }, select: { id: true, status: true } }),
       this.prisma.booking.findMany({
-        where: { branchId, checkIn: { lte: dateOnly(to) }, checkOut: { gt: dateOnly(from) } },
+        where: { branchId, deletedAt: null, checkIn: { lte: dateOnly(to) }, checkOut: { gt: dateOnly(from) } },
         select: { id: true, status: true, source: true, checkIn: true, checkOut: true, roomRate: true, otaCommissionPercent: true, nights: true, createdAt: true },
       }),
-      this.prisma.folioEntry.findMany({ where: { booking: { branchId }, type: { in: ['PAYMENT', 'REFUND'] }, createdAt: range }, select: { type: true, method: true, amount: true } }),
-      this.prisma.folioEntry.findMany({ where: { booking: { branchId }, createdAt: range }, select: { type: true, amount: true, createdAt: true } }),
-      this.prisma.payment.findMany({ where: { order: { branchId }, createdAt: range, method: { not: 'OTHER' } }, select: { method: true, amount: true } }),
+      this.prisma.folioEntry.findMany({ where: { booking: { branchId, deletedAt: null }, type: { in: ['PAYMENT', 'REFUND'] }, createdAt: range }, select: { type: true, method: true, amount: true } }),
+      this.prisma.folioEntry.findMany({ where: { booking: { branchId, deletedAt: null }, createdAt: range }, select: { type: true, amount: true, createdAt: true } }),
+      this.prisma.payment.findMany({ where: { order: { branchId, deletedAt: null }, createdAt: range, method: { not: 'OTHER' } }, select: { method: true, amount: true } }),
       this.prisma.eventBooking.findMany({ where: { branchId, status: { not: 'CANCELLED' } }, select: { payments: true, eventDate: true } }),
       this.prisma.poolPass.findMany({ where: { branchId, createdAt: range, status: { not: 'CANCELLED' } }, select: { amount: true, paymentMethod: true, adults: true, children: true } }),
-      this.prisma.order.findMany({ where: { branchId, status: 'PAID', createdAt: range }, select: { totalAmount: true, taxAmount: true, type: true, createdAt: true, folioPostedAt: true } }),
+      this.prisma.order.findMany({ where: { branchId, deletedAt: null, status: 'PAID', billedAt: range }, select: { totalAmount: true, taxAmount: true, discountAmount: true, type: true, createdAt: true, billedAt: true, folioPostedAt: true } }),
     ]);
 
     // Payment mix: method is the instrument; folio payments + restaurant payments.
@@ -1439,12 +1439,14 @@ export class HotelService {
       const a = n(c.amount);
       if (c.type === 'ROOM' || c.type === 'MEAL_PLAN' || c.type === 'TAX') dept.Rooms += a;
       else if (c.type === 'DISCOUNT') dept.Rooms -= a;
+      else if (c.type === 'ROOM_SERVICE') dept['Room Service'] += a;
       else if (c.type === 'EXTRA') dept.Other += a;
       else if (c.type === 'EVENT') dept.Events += a;
       else if (c.type === 'POOL') dept.Pool += a;
     }
     for (const o of orders) {
       // Folio-posted orders are already counted through the folio charge.
+      if (o.folioPostedAt) continue;
       if (o.type === 'ROOM_SERVICE') dept['Room Service'] += n(o.totalAmount);
       else dept.Restaurant += n(o.totalAmount);
     }
@@ -1464,7 +1466,7 @@ export class HotelService {
     }
     for (const o of orders) {
       if (o.folioPostedAt) continue;
-      const d = localDate(o.createdAt, tz);
+      const d = localDate(o.billedAt ?? o.createdAt, tz);
       if (trend.has(d)) trend.set(d, round2(trend.get(d)! + n(o.totalAmount)));
     }
 

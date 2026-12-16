@@ -9,6 +9,7 @@ export const orderTypeSchema = z.enum([
   "KIOSK",
   "PHONE",
   "ROOM_SERVICE",
+  "COUNTER",
 ]);
 export type OrderTypeDto = z.infer<typeof orderTypeSchema>;
 

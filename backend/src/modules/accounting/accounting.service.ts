@@ -298,4 +298,214 @@ export class AccountingService {
       }),
     );
   }
+
+  async getCompleteFinancialSummary(
+    branchId: string,
+    fromStr?: string,
+    toStr?: string,
+  ) {
+    const today = new Date().toISOString().slice(0, 10);
+    const from = fromStr || today;
+    const to = toStr || today;
+    const tz = await this.time.tzForBranch(branchId);
+    const range = zonedRange(from, to, tz);
+
+    const [bookings, orders] = await Promise.all([
+      this.prisma.booking.findMany({
+        where: {
+          branchId,
+          deletedAt: null,
+          status: { not: 'CANCELLED' },
+          OR: [
+            { createdAt: range },
+            { checkIn: { gte: new Date(`${from}T00:00:00Z`), lte: new Date(`${to}T23:59:59Z`) } },
+          ],
+        },
+        include: {
+          room: { select: { number: true } },
+          folio: {
+            select: { type: true, amount: true, method: true, createdAt: true },
+          },
+        },
+        orderBy: { createdAt: 'desc' },
+      }),
+      this.prisma.order.findMany({
+        where: {
+          branchId,
+          deletedAt: null,
+          status: { not: 'CANCELLED' },
+          createdAt: range,
+        },
+        include: {
+          payments: { select: { amount: true, method: true } },
+          table: { select: { number: true, name: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+      }),
+    ]);
+
+    // A. Room Accounting (single source of truth from booking folios)
+    let totalRoomBilling = 0;
+    let totalRoomCollection = 0;
+    let totalRoomRefunds = 0;
+    let advancePayments = 0;
+    let partialPayments = 0;
+    let roomDiscount = 0;
+    let roomTax = 0;
+    let roomRoundOff = 0;
+
+    const bookingWiseHistory = bookings.map((b) => {
+      let charges = 0;
+      let paid = 0;
+      let refunds = 0;
+      let disc = 0;
+      let tax = 0;
+      for (const f of b.folio) {
+        const amt = Number(f.amount);
+        if (f.type === 'PAYMENT') paid += amt;
+        else if (f.type === 'REFUND') refunds += amt;
+        else if (f.type === 'DISCOUNT') disc += amt;
+        else {
+          charges += amt;
+          if (f.type === 'TAX') tax += amt;
+        }
+      }
+      const netBilled = round2(Math.max(0, charges - disc));
+      const netPaid = round2(Math.max(0, paid - refunds));
+      const balance = round2(Math.max(0, netBilled - netPaid));
+
+      totalRoomBilling += netBilled;
+      totalRoomCollection += netPaid;
+      totalRoomRefunds += refunds;
+      roomDiscount += disc;
+      roomTax += tax;
+      roomRoundOff += Number(b.roundOffAmount ?? 0);
+
+      if (b.status === 'CONFIRMED' && netPaid > 0) advancePayments += netPaid;
+      else if (balance > 0 && netPaid > 0) partialPayments += netPaid;
+
+      return {
+        id: b.id,
+        code: b.code,
+        roomNumber: b.room?.number ?? 'Unassigned',
+        guestName: b.guestName,
+        status: b.status,
+        checkIn: b.checkIn,
+        checkOut: b.checkOut,
+        billed: netBilled,
+        paid: netPaid,
+        refunds: round2(refunds),
+        balance,
+        tax: round2(tax),
+        discount: round2(disc),
+      };
+    });
+
+    const pendingRoomPayments = round2(
+      bookingWiseHistory.reduce((s, r) => s + r.balance, 0),
+    );
+
+    // B. Restaurant Accounting (exclude folioPostedAt from combined revenue to avoid double count,
+    // while tracking restaurant standalone orders accurately)
+    let totalRestaurantSales = 0;
+    let totalRestaurantCollection = 0;
+    let pendingRestaurantPayments = 0;
+    let restaurantDiscount = 0;
+    let restaurantTax = 0;
+    let restaurantRoundOff = 0;
+    let counterOrders = 0;
+    let counterSales = 0;
+
+    const billWiseHistory = orders.map((o) => {
+      const total = Number(o.totalAmount);
+      const disc = Number(o.discountAmount) + Number(o.loyaltyDiscountAmount);
+      const tax = Number(o.taxAmount);
+      const paid = o.payments.reduce((s, p) => s + Number(p.amount), 0);
+      const balance = o.folioPostedAt ? 0 : round2(Math.max(0, total - paid));
+
+      if (!o.folioPostedAt) {
+        totalRestaurantSales += total;
+        totalRestaurantCollection += paid;
+        pendingRestaurantPayments += balance;
+        restaurantDiscount += disc;
+        restaurantTax += tax;
+        restaurantRoundOff += Number(o.roundOffAmount ?? 0);
+      }
+      if (o.type === 'COUNTER') {
+        counterOrders += 1;
+        counterSales += total;
+      }
+
+      return {
+        id: o.id,
+        orderNumber: o.orderNumber,
+        tokenNumber: o.tokenNumber,
+        type: o.type,
+        status: o.status,
+        place: o.table ? o.table.name ?? `Table ${o.table.number}` : o.type,
+        folioPosted: Boolean(o.folioPostedAt),
+        total: round2(total),
+        paid: round2(paid),
+        balance,
+        tax: round2(tax),
+        discount: round2(disc),
+        createdAt: o.createdAt,
+      };
+    });
+
+    // C. Tax & GST Reports
+    const totalTaxAmount = round2(roomTax + restaurantTax);
+    const cgst = round2(totalTaxAmount / 2);
+    const sgst = round2(totalTaxAmount - cgst);
+    const totalDiscount = round2(roomDiscount + restaurantDiscount);
+    const grandTotal = round2(totalRoomBilling + totalRestaurantSales);
+    const taxableAmount = round2(Math.max(0, grandTotal - totalTaxAmount));
+    const receivedAmount = round2(totalRoomCollection + totalRestaurantCollection);
+    const balanceAmount = round2(pendingRoomPayments + pendingRestaurantPayments);
+
+    return {
+      from,
+      to,
+      roomAccounting: {
+        totalRoomBookings: bookings.length,
+        totalRoomBilling: round2(totalRoomBilling),
+        totalRoomCollection: round2(totalRoomCollection),
+        pendingRoomPayments,
+        advancePayments: round2(advancePayments),
+        partialPayments: round2(partialPayments),
+        refunds: round2(totalRoomRefunds),
+        bookingWiseHistory,
+      },
+      restaurantAccounting: {
+        totalRestaurantOrders: orders.length,
+        counterOrders,
+        counterSales: round2(counterSales),
+        totalRestaurantSales: round2(totalRestaurantSales),
+        totalRestaurantCollection: round2(totalRestaurantCollection),
+        pendingRestaurantPayments: round2(pendingRestaurantPayments),
+        billWiseHistory,
+      },
+      taxAndGst: {
+        taxableAmount,
+        cgst,
+        sgst,
+        igst: 0,
+        totalTaxAmount,
+        discountAmount: totalDiscount,
+        roundOffAmount: round2(roomRoundOff + restaurantRoundOff),
+        grandTotal,
+        receivedAmount,
+        balanceAmount,
+      },
+      combinedFinancial: {
+        totalRoomRevenue: round2(totalRoomBilling),
+        totalRestaurantRevenue: round2(totalRestaurantSales),
+        totalHotelRevenue: grandTotal,
+        totalTaxCollection: totalTaxAmount,
+        totalDiscount,
+        totalReceivedPayments: receivedAmount,
+        totalPendingPayments: balanceAmount,
+      },
+    };
+  }
 }

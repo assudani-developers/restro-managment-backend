@@ -189,7 +189,7 @@ export const hotelSettingsSchema = z.object({
   defaultGstPercent: z.coerce.number().min(0).max(40).optional(),
   posTaxRatePercent: z.coerce.number().min(0).max(100).optional().nullable(),
   posTaxLabel: z.string().trim().max(80).optional().nullable(),
-  posRoundMode: z.enum(['UP', 'DOWN', 'EXACT']).optional(),
+  posRoundMode: z.enum(['UP', 'DOWN', 'EXACT', 'NEAREST_RUPEE']).optional(),
   roomTaxRatePercent: z.coerce.number().min(0).max(100).optional().nullable(),
   roomTaxMode: z.enum(['EXCLUSIVE', 'INCLUSIVE']).optional(),
   poolAdultRate: money.optional(),

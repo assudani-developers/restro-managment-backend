@@ -86,6 +86,32 @@ export class SettingsController {
   }
 
   @Auth('settings.manage')
+  @Get('deleted-records')
+  async listDeletedRecords(
+    @CurrentUser() user: SessionUser,
+    @Query('branchId') branchId: string,
+  ) {
+    await this.branchAccess.assertAccess(user.restaurantId, branchId, user.id);
+    return this.settingsService.listDeletedRecords(branchId);
+  }
+
+  @Auth('settings.manage')
+  @Post('restore-record')
+  async restoreDeletedRecord(
+    @CurrentUser() user: SessionUser,
+    @Query('branchId') branchId: string,
+    @Body() body: { entity: 'order' | 'booking' | 'room' | 'customer'; id: string },
+  ) {
+    await this.branchAccess.assertAccess(user.restaurantId, branchId, user.id);
+    return this.settingsService.restoreDeletedRecord(
+      branchId,
+      user.id,
+      body.entity,
+      body.id,
+    );
+  }
+
+  @Auth('settings.manage')
   @Get()
   async get(
     @CurrentUser() user: SessionUser,

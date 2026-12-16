@@ -73,7 +73,7 @@ export class OrdersService {
 
   async listOpen(branchId: string, tableId?: string) {
     return this.prisma.order.findMany({
-      where: { branchId, status: 'OPEN', ...(tableId ? { tableId } : {}) },
+      where: { branchId, deletedAt: null, status: 'OPEN', ...(tableId ? { tableId } : {}) },
       include: { table: true, items: true, customer: true },
       orderBy: { createdAt: 'desc' },
     });
@@ -337,12 +337,26 @@ export class OrdersService {
     }
 
     const orderNumber = await this.nextOrderNumber(branchId);
+    let tokenNumber: number | undefined;
+    if (dto.type === 'COUNTER') {
+      const startOfDay = new Date();
+      startOfDay.setHours(0, 0, 0, 0);
+      const countToday = await this.prisma.order.count({
+        where: {
+          branchId,
+          type: 'COUNTER',
+          createdAt: { gte: startOfDay },
+        },
+      });
+      tokenNumber = countToday + 1;
+    }
 
     const order = await this.prisma.$transaction(async (tx) => {
       const created = await tx.order.create({
         data: {
           branchId,
           orderNumber,
+          tokenNumber,
           type: dto.type,
           channel,
           acceptance,
@@ -610,6 +624,7 @@ export class OrdersService {
     return this.prisma.order.findMany({
       where: {
         branchId,
+        deletedAt: null,
         ...statusWhere,
         ...(filters.channel ? { channel: filters.channel } : {}),
         ...(filters.type ? { type: filters.type as never } : {}),
@@ -715,19 +730,27 @@ export class OrdersService {
     const [restaurant, user] = await Promise.all([
       this.prisma.restaurant.findUnique({
         where: { id: actor.restaurantId },
-        select: { deletePinHash: true },
+        select: {
+          deletePinHash: true,
+          deletePinRequired: true,
+          superAdminPinEnforced: true,
+        },
       }),
       this.prisma.user.findUnique({
         where: { id: actor.id },
         select: { passwordHash: true },
       }),
     ]);
-    if (restaurant?.deletePinHash) {
-      if (!(await bcrypt.compare(password, restaurant.deletePinHash))) {
-        throw new ForbiddenException('Incorrect bill delete PIN / password');
+    const mustCheckPin =
+      restaurant?.superAdminPinEnforced || restaurant?.deletePinRequired !== false;
+    if (mustCheckPin) {
+      if (restaurant?.deletePinHash) {
+        if (!(await bcrypt.compare(password, restaurant.deletePinHash))) {
+          throw new ForbiddenException('Incorrect bill delete PIN / password');
+        }
+      } else if (!user || !(await bcrypt.compare(password, user.passwordHash))) {
+        throw new ForbiddenException('Incorrect admin password');
       }
-    } else if (!user || !(await bcrypt.compare(password, user.passwordHash))) {
-      throw new ForbiddenException('Incorrect admin password');
     }
 
     const ids = [...new Set(orderIds)];
@@ -777,7 +800,10 @@ export class OrdersService {
           },
         })),
       });
-      await tx.order.deleteMany({ where: { id: { in: ids }, branchId } });
+      await tx.order.updateMany({
+        where: { id: { in: ids }, branchId },
+        data: { deletedAt: new Date(), deletedById: actor.id },
+      });
     });
     this.realtime.emitToBranch(branchId, 'order.deleted', { orderIds: ids });
     return { deleted: ids.length };
@@ -1404,7 +1430,22 @@ export class OrdersService {
       tip: adj.tipAmount,
       deliveryFee: Number(order.deliveryFee),
     });
-    return { bill, locked, paid, auto, pointsToRedeem };
+    const rawTotal = bill.totalDue;
+    let roundedTotal = rawTotal;
+    if (branch.roundOffEnabled && branch.restaurant.globalRoundOffEnabled) {
+      const mode = branch.posRoundMode ?? 'EXACT';
+      if (mode === 'NEAREST_RUPEE') roundedTotal = Math.round(rawTotal);
+      else if (mode === 'UP') roundedTotal = Math.ceil(rawTotal);
+      else if (mode === 'DOWN') roundedTotal = Math.floor(rawTotal);
+    }
+    const roundOffAmount = round2(roundedTotal - rawTotal);
+    return {
+      bill: { ...bill, totalDue: roundedTotal, roundOffAmount },
+      locked,
+      paid,
+      auto,
+      pointsToRedeem,
+    };
   }
 
   // The figures a bill would settle at right now - what the Print Bill button
@@ -1784,6 +1825,7 @@ export class OrdersService {
           where: { id: orderId, status: 'OPEN' },
           data: {
             ...lockedFigures,
+            roundOffAmount: (bill as { roundOffAmount?: number }).roundOffAmount ?? 0,
             status: 'PAID',
             billedAt: new Date(),
             payments: { create: paymentRows },
