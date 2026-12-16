@@ -1,5 +1,6 @@
 import { WhatsappModule } from '../messaging/whatsapp.module';
 import { Module } from '@nestjs/common';
+import { AuditModule } from '../../audit/audit.module';
 import { BranchAccessService } from '../../common/services/branch-access.service';
 import { NotificationsModule } from '../../notifications/notifications.module';
 import { OrdersModule } from '../orders/orders.module';
@@ -13,7 +14,7 @@ import { HotelResortService } from './hotel-resort.service';
 import { HotelService } from './hotel.service';
 
 @Module({
-  imports: [OrdersModule, NotificationsModule, PublicModule, WhatsappModule],
+  imports: [AuditModule, OrdersModule, NotificationsModule, PublicModule, WhatsappModule],
   controllers: [HotelController, HotelPublicController, IcalController],
   providers: [HotelService, HotelResortService, HotelNotifyService, HotelPublicService, HotelEnterpriseService, BranchAccessService],
   exports: [HotelService],
