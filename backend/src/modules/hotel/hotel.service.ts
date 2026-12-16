@@ -656,11 +656,20 @@ export class HotelService {
     const prefix = table === 'event' ? `${initials}-EV` : initials;
     const year = new Date().getFullYear();
     const like = `${prefix}-${year}-${await deviceTag(this.prisma)}`;
-    const count =
+    const latest =
       table === 'booking'
-        ? await tx.booking.count({ where: { branchId, code: { startsWith: like } } })
-        : await tx.eventBooking.count({ where: { branchId, code: { startsWith: like } } });
-    return `${like}${String(count + 1).padStart(5, '0')}`;
+        ? await tx.booking.findFirst({
+            where: { branchId, code: { startsWith: like } },
+            orderBy: { code: 'desc' },
+            select: { code: true },
+          })
+        : await tx.eventBooking.findFirst({
+            where: { branchId, code: { startsWith: like } },
+            orderBy: { code: 'desc' },
+            select: { code: true },
+          });
+    const suffix = latest ? Number(latest.code.slice(like.length)) || 0 : 0;
+    return `${like}${String(suffix + 1).padStart(5, '0')}`;
   }
 
   async createBooking(branchId: string, userId: string | null, dto: BookingDto) {
